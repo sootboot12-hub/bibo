@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffbf24">
+  <title>Bibo Arcade · Play browser games and AR trails</title>
+  <meta name="description" content="Open a game on your phone, play an AR trail nearby, or list your own browser game with Bibo MCP.">
+  <meta property="og:image" content="https://bibo.run/assets/art/bibo-city-adventure.jpg">
+  <link rel="icon" href="../assets/art/bibo-app-icon.jpg">
+  <link rel="stylesheet" href="./arcade.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../assets/art/bibo-app-icon.jpg" width="38" height="38" alt="">bibo.run</a>
+    <a class="button" href="#submit">List your game ↘</a>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <span class="tag">★ Browser games</span>
+        <h1 id="title">Bibo<br><span>Arcade</span></h1>
+        <p>Take a six-stop quest outside or pick a browser game. Tap a card to play.</p>
+      </div>
+      <img src="../assets/art/bibo-city-adventure.jpg" alt="Bibo follows a trail of golden orbs through the city">
+    </section>
+    <div class="toolbar">
+      <h2>Pick a game</h2>
+      <input id="search" type="search" placeholder="Title, creator or place" aria-label="Search games by title, creator or place">
+    </div>
+    <p id="status" role="status">Loading games…</p>
+    <noscript>Enable JavaScript to browse the arcade, or <a href="../">open Bibo</a>.</noscript>
+    <div id="games"></div>
+    <p class="note">AR trails use your phone’s camera and location. Check the terrain before you start. Selecting a chapter starts a new trail.</p>
+    <section id="submit">
+      <h2>Made a game?</h2>
+      <p>Bring a playable HTTPS link or a Bibo trail. Ask your coding assistant to run <code>bibo_prepare_listing</code> with your title, GitHub handle, a one-line pitch and the link. Add a public venue for a fixed trail.</p>
+      <p>Review the draft before submitting. GitHub issues are public, including the coordinates in trail links. Approved games appear here after review.</p>
+      <a class="button" href="https://github.com/sootboot12-hub/bibo.js#list-your-game">Get the MCP tools ↗</a>
+    </section>
+  </main>
+  <footer><a href="../">← Back to Bibo</a><a href="mailto:hello@bibo.run?subject=Game%20listing">Report a listing</a></footer>
+  <script type="module" src="./arcade.js"></script>
+</body>
+</html>

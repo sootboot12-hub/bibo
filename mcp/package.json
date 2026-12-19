@@ -1,6 +1,6 @@
 {
   "name": "bibo-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local MCP tools for building Bibo AR trails and testing camera tracking",
   "type": "module",
   "private": true,

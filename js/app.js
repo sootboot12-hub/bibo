@@ -249,7 +249,9 @@ class TrailApp {
     this.questStartSteps = 0;
     this._lastDisplayedSteps = -1;
     this._syncedSteps = 0;
-    this._soloChapterIdx = loadProfile().stats.quests || 0;
+    const chapter = Number(options.get('chapter'));
+    this._launchChapter = Number.isInteger(chapter) && chapter >= 1 && chapter <= SOLO_CHAPTERS.length;
+    this._soloChapterIdx = this._launchChapter ? chapter - 1 : loadProfile().stats.quests || 0;
     this._activeChapterName =
       SOLO_CHAPTERS[this._soloChapterIdx % SOLO_CHAPTERS.length].name;
     this._orbStreak = 0;
@@ -495,7 +497,7 @@ class TrailApp {
       // Restore an unfinished trail from the last 2 hours if available; otherwise spawn a fresh one straight ahead!
       this.sensors.setMode('live');
       if (this.rawCheckpoints.length === 0) {
-        const restored = this._restoreSavedTrailIfNear();
+        const restored = !this._launchChapter && this._restoreSavedTrailIfNear();
         if (!restored) {
           this.spawnDemoTrail({ auto: true, silent: true });
         }

@@ -8,8 +8,9 @@ import { z } from 'zod';
 import { buildDemoTrail, SOLO_CHAPTERS } from '../js/geo.js';
 import { COCO_CLASSES, YOLO_MODELS } from '../js/yolo-detector.js';
 import { checkpoint, createTrail, inspectTrail, position } from './trails.mjs';
+import { registerListings } from './listings.mjs';
 
-const server = new McpServer({ name: 'bibo', version: '0.1.0' });
+const server = new McpServer({ name: 'bibo', version: '0.2.0' });
 const qr = z.boolean().default(false).describe('Include a PNG QR code for opening the link on a phone.');
 const chapters = SOLO_CHAPTERS.map((chapter, i) => ({
   id: i + 1, name: chapter.name, stops: chapter.offsets.map(point => point.label),
@@ -86,4 +87,5 @@ for (const name of modules) {
     async uri => ({ contents: [{ uri: uri.href, mimeType: 'text/javascript', text: await readFile(file, 'utf8') }] }));
 }
 
+registerListings(server, { allowSubmit: process.argv.includes('--allow-submissions') });
 await server.connect(new StdioServerTransport());
