@@ -16,5 +16,23 @@
     "creator": "sootboot12-hub",
     "description": "Zigzag from Bamboo Gate to the Emerald Orb, then double back for the beacon. Six stops near you.",
     "url": "https://bibo.run/?chapter=3"
+  },
+  {
+    "title": "Kitsune Lantern Walk",
+    "creator": "sootboot12-hub",
+    "description": "Follow six lanterns through the Fox Shrine and cross the Spirit Bridge to the Kitsune Beacon.",
+    "url": "https://bibo.run/?chapter=4"
+  },
+  {
+    "title": "Sunrise Club Stroll",
+    "creator": "sootboot12-hub",
+    "description": "Take a morning loop from Coffee Corner to Sunny Overlook, then find the Sunrise Beacon.",
+    "url": "https://bibo.run/?chapter=5"
+  },
+  {
+    "title": "Summit Crown Loop",
+    "creator": "sootboot12-hub",
+    "description": "Climb from Base Camp to the Cloud Crest and trace the ridge to the Summit Beacon.",
+    "url": "https://bibo.run/?chapter=6"
   }
 ]
