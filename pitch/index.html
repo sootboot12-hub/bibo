@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#141914" />
+  <title>bibo.run × DM Robotics — Pitch Deck</title>
+  <meta name="description" content="Private pitch deck: How bibo.run turns zero-install WebAR street play into a privacy-first real-world data mine for DM Robotics." />
+  <link rel="icon" type="image/jpeg" href="../assets/art/bibo-app-icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #f4eee2;
+      --paper-deep: #e7decb;
+      --card: #fffaf0;
+      --ink: #141914;
+      --ink-soft: #434b42;
+      --blaze: #ff4d1a;
+      --blaze-dark: #d9380b;
+      --gold: #f4b400;
+      --pine: #1f6e43;
+      --cobalt: #2155cd;
+      --border: 2.5px solid var(--ink);
+      --border-thin: 2px solid var(--ink);
+      --shadow-sm: 0 3px 0 var(--ink);
+      --shadow-md: 0 5px 0 var(--ink);
+      --shadow-lg: 0 7px 0 var(--ink);
+      --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--ink);
+      color: var(--ink);
+      font-family: var(--font-display);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* Deck Shell */
+    .deck-shell {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--paper);
+      background-image:
+        radial-gradient(rgba(20, 25, 20, 0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Top Progress Bar */
+    .progress-track {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 5px;
+      background: rgba(20, 25, 20, 0.14);
+      z-index: 60;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: var(--blaze);
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Top Chrome */
+    .deck-header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 22px 10px;
+      z-index: 30;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: var(--border-thin);
+      object-fit: cover;
+    }
+
+    .brand .divider {
+      opacity: 0.35;
+      font-family: var(--font-mono);
+    }
+
+    .brand .partner {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border: var(--border-thin);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+    }
+
+    .pill-badge.dark {
+      background: var(--ink);
+      color: var(--gold);
+    }
+
+    .pill-badge.blaze {
+      background: var(--blaze);
+      color: #fff;
+    }
+
+    .pill-badge.pine {
+      background: var(--pine);
+      color: #fff;
+    }
+
+    .pill-badge.cobalt {
+      background: var(--cobalt);
+      color: #fff;
+    }
+
+    .pill-badge.gold {
+      background: var(--gold);
+      color: var(--ink);
+    }
+
+    /* Slides Viewport */
+    .slides-viewport {
+      flex: 1 1 auto;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 12px 36px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(36px) scale(0.985);
+      transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .slide.prev {
+      transform: translateX(-36px) scale(0.985);
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+
+    .slide-inner {
+      width: 100%;
+      max-width: 1120px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Typography */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--blaze-dark);
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: var(--blaze);
+      border: 1.5px solid var(--ink);
+      display: inline-block;
+    }
+
+    h1.hero-title {
+      font-size: clamp(2.2rem, 5.2vw, 4.15rem);
+      line-height: 0.96;
+      letter-spacing: -0.04em;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    h2.slide-title {
+      font-size: clamp(1.75rem, 3.6vw, 2.85rem);
+      line-height: 1.02;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .accent-blaze { color: var(--blaze); }
+    .accent-pine { color: var(--pine); }
+    .accent-cobalt { color: var(--cobalt); }
+    .accent-mark {
+      background: var(--gold);
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 2px solid var(--ink);
+      display: inline-block;
+      line-height: 1.06;
+    }
+
+    .lead {
+      font-size: clamp(1rem, 1.5vw, 1.22rem);
+      line-height: 1.48;
+      color: var(--ink-soft);
+      font-weight: 500;
+      max-width: 68ch;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .cover-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .card {
+      background: var(--card);
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .card.compact {
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card.dark {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .card.dark .muted {
+      color: rgba(244, 238, 226, 0.72);
+    }
+
+    .card.gold {
+      background: var(--gold);
+    }
+
+    .card.paper-deep {
+      background: var(--paper-deep);
+    }
+
+    .card h3 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .card p, .muted {
+      font-size: 0.94rem;
+      line-height: 1.45;
+      color: var(--ink-soft);
+      font-weight: 500;
+    }
+
+    .card-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--blaze-dark);
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .card.dark .card-kicker {
+      color: var(--gold);
+    }
+
+    /* Art Frames */
+    .art-frame {
+      position: relative;
+      border: var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--ink);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .art-frame img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .art-caption {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      background: rgba(20, 25, 20, 0.88);
+      color: var(--paper);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(244, 238, 226, 0.25);
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Big Stats */
+    .stat-num {
+      font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .stat-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-soft);
+    }
+
+    .card.dark .stat-label {
+      color: rgba(244, 238, 226, 0.72);
+    }
+
+    /* Benchmark Bars */
+    .bench-row {
+      display: grid;
+      grid-template-columns: 180px 1fr 110px;
+      gap: 14px;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 2px dashed rgba(20, 25, 20, 0.14);
+    }
+
+    .bench-row:last-child {
+      border-bottom: none;
+    }
+
+    .bench-name {
+      font-weight: 800;
+      font-size: 0.96rem;
+    }
+
+    .bench-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-soft);
+      display: block;
+    }
+
+    .bar-track {
+      height: 28px;
+      background: var(--paper-deep);
+      border: var(--border-thin);
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-right: var(--border-thin);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .bar-fill.old { background: #6b7268; width: 100%; }
+    .bar-fill.js { background: var(--cobalt); width: 43.4%; }
+    .bar-fill.wasm { background: var(--blaze); width: 9.75%; min-width: 58px; }
+
+    .bench-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-align: right;
+    }
+
+    /* Pipeline Diagram */
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .pipe-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--blaze);
+    }
+
+    .pipe-card {
+      background: var(--card);
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pipe-card.highlight {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .pipe-card.highlight p,
+    .pipe-card.highlight li {
+      color: rgba(244, 238, 226, 0.8);
+    }
+
+    .pipe-card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+
+    .pipe-card li::before {
+      content: "→ ";
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--blaze);
+    }
+
+    .pipe-card.highlight li::before {
+      color: var(--gold);
+    }
+
+    /* Comparison Table */
+    .comp-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--card);
+      border: var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+      font-size: 0.92rem;
+    }
+
+    .comp-table th,
+    .comp-table td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1.5px solid rgba(20, 25, 20, 0.14);
+      vertical-align: top;
+    }
+
+    .comp-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .comp-table th {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .comp-table th.col-bibo {
+      background: var(--blaze);
+      color: #fff;
+    }
+
+    .comp-table td.col-bibo {
+      background: rgba(255, 77, 26, 0.07);
+      font-weight: 700;
+    }
+
+    /* Flywheel */
+    .flywheel-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .fw-step {
+      background: var(--card);
+      border: var(--border);
+      border-radius: 12px;
+      padding: 14px 12px;
+      box-shadow: var(--shadow-sm);
+      text-align: left;
+      position: relative;
+    }
+
+    .fw-step .num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--gold);
+      border: var(--border-thin);
+      margin-bottom: 8px;
+    }
+
+    .fw-step h4 {
+      font-size: 0.94rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+      line-height: 1.15;
+    }
+
+    .fw-step p {
+      font-size: 0.8rem;
+      line-height: 1.38;
+      color: var(--ink-soft);
+    }
+
+    /* Bullet Lists */
+    .clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .clean-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 0.96rem;
+      line-height: 1.42;
+      font-weight: 500;
+    }
+
+    .check {
+      flex: 0 0 auto;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: var(--border-thin);
+      background: var(--pine);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+
+    .check.warn {
+      background: var(--blaze);
+    }
+
+    .check.gold {
+      background: var(--gold);
+      color: var(--ink);
+    }
+
+    /* Bottom Controls */
+    .deck-footer {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 22px 14px;
+      border-top: 2px solid rgba(20, 25, 20, 0.12);
+      background: rgba(244, 238, 226, 0.92);
+      z-index: 30;
+    }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      border: var(--border-thin);
+      border-radius: 9px;
+      padding: 8px 13px;
+      background: var(--card);
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: var(--gold);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn.primary {
+      background: var(--blaze);
+      color: #fff;
+    }
+
+    .btn.primary:hover:not(:disabled) {
+      background: var(--blaze-dark);
+    }
+
+    .btn.dark {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .btn.dark:hover:not(:disabled) {
+      background: #2b332b;
+    }
+
+    .slide-counter {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--paper-deep);
+      border: 1.5px solid rgba(20, 25, 20, 0.25);
+      min-width: 78px;
+      text-align: center;
+    }
+
+    .hint-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    /* Overview Modal */
+    .overview-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 25, 20, 0.86);
+      z-index: 100;
+      display: none;
+      padding: 28px;
+      overflow-y: auto;
+    }
+
+    .overview-modal.open {
+      display: block;
+    }
+
+    .overview-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+    }
+
+    .overview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      color: var(--paper);
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .ov-card {
+      background: var(--card);
+      border: var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      text-align: left;
+      transition: transform 0.12s ease;
+    }
+
+    .ov-card:hover {
+      transform: translateY(-2px);
+      background: var(--gold);
+    }
+
+    .ov-card.current {
+      outline: 3px solid var(--blaze);
+      outline-offset: 2px;
+    }
+
+    .ov-card .ov-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--blaze-dark);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    .ov-card .ov-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    /* Schema Code Snippet */
+    .code-box {
+      background: #0f140f;
+      color: #e6efe6;
+      border: var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .code-key { color: #f4b400; }
+    .code-str { color: #7ee787; }
+    .code-num { color: #ff7b54; }
+    .code-cmt { color: #7d8a7d; }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .cover-grid,
+      .grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .cover-grid {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .pipeline {
+        grid-template-columns: 1fr;
+      }
+      .pipe-arrow {
+        transform: rotate(90deg);
+        font-size: 18px;
+      }
+      .flywheel-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .bench-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      .bench-val {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .deck-header {
+        padding: 10px 14px 8px;
+      }
+      .slide {
+        padding: 10px 16px 16px;
+        align-items: flex-start;
+      }
+      .grid-2,
+      .grid-3,
+      .grid-4,
+      .flywheel-strip {
+        grid-template-columns: 1fr;
+      }
+      .hint-text,
+      .header-meta .hide-sm {
+        display: none;
+      }
+      .deck-footer {
+        padding: 8px 14px 12px;
+      }
+      .btn {
+        padding: 7px 10px;
+        font-size: 11px;
+      }
+      .comp-table th,
+      .comp-table td {
+        padding: 9px 10px;
+        font-size: 0.82rem;
+      }
+    }
+
+    /* Print / PDF Export */
+    @media print {
+      @page {
+        size: landscape;
+        margin: 0.35in;
+      }
+      html, body {
+        height: auto;
+        overflow: visible;
+        background: var(--paper);
+      }
+      .deck-shell {
+        height: auto;
+        display: block;
+      }
+      .progress-track,
+      .deck-header,
+      .deck-footer,
+      .overview-modal {
+        display: none !important;
+      }
+      .slides-viewport {
+        overflow: visible;
+      }
+      .slide {
+        position: relative;
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto;
+        page-break-after: always;
+        break-after: page;
+        min-height: 92vh;
+        padding: 20px;
+      }
+      .slide:last-child {
+        page-break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <div class="deck-shell">
+    <header class="deck-header">
+      <a class="brand" href="https://bibo.run/" target="_blank" rel="noopener">
+        <img src="../assets/art/bibo-app-icon.jpg" alt="Bibo icon" />
+        <span>bibo.run</span>
+        <span class="divider">×</span>
+        <span class="partner">DM ROBOTICS</span>
+      </a>
+      <div class="header-meta">
+        <span class="pill-badge hide-sm">Private Brief · Unlisted</span>
+        <button class="btn" id="btn-overview" type="button" title="Slide grid (G)">Grid</button>
+        <button class="btn hide-sm" id="btn-print" type="button" title="Print / Save PDF (P)">PDF</button>
+      </div>
+    </header>
+
+    <main class="slides-viewport" id="slides-viewport">
+
+      <!-- SLIDE 1: COVER -->
+      <section class="slide active" data-title="Cover — Bibo.run × DM Robotics">
+        <div class="slide-inner">
+          <div class="cover-grid">
+            <div style="display:flex;flex-direction:column;gap:18px;">
+              <span class="eyebrow">Confidential Pitch · Embodied AI Data Engine</span>
+              <h1 class="hero-title">
+                The Zero-Install <span class="accent-mark">Data Mine</span> for DM Robotics.
+              </h1>
+              <p class="lead">
+                <strong>bibo.run</strong> is a live WebAR street game powered by a <strong>17.3 KB Rust/Wasm 6DoF VIO</strong> engine and in-browser <strong>YOLO + Pose</strong> vision. Every opt-in walk turns everyday phones into a self-scaling, privacy-first sensor fleet for real-world robotics.
+              </p>
+              <div class="badge-row">
+                <span class="pill-badge dark">17.3 KB no_std Wasm VIO</span>
+                <span class="pill-badge blaze">YOLOv10n + v8n-Pose</span>
+                <span class="pill-badge pine">Zero App Store</span>
+                <span class="pill-badge cobalt">Privacy-First Opt-In</span>
+              </div>
+            </div>
+            <div class="art-frame" style="aspect-ratio:4/3;">
+              <img src="../assets/art/bibo-city-adventure.jpg" alt="Bibo following glowing golden orbs down a sunlit city street" />
+              <div class="art-caption">LIVE TODAY · bibo.run · Camera + IMU + GPS + Edge Vision</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: THE PROBLEM -->
+      <section class="slide" data-title="The Robotics Data Bottleneck">
+        <div class="slide-inner">
+          <span class="eyebrow">01 · The Problem</span>
+          <h2 class="slide-title">LLMs had the internet. <span class="accent-blaze">Robotics has empty labs.</span></h2>
+          <p class="lead">
+            Embodied models starve on clean simulation and pricey teleoperation. The hardest 99% of deployment happens on messy sidewalks, crowded plazas, shifting light, and unpredictable human routes.
+          </p>
+          <div class="grid-3">
+            <div class="card">
+              <span class="card-kicker">Cost Ceiling</span>
+              <div class="stat-num accent-blaze">$10K–$100K</div>
+              <h3>Custom Data Rigs</h3>
+              <p>Dedicated mobile robots, depth rigs, and trained operators scale linearly with headcount and CAPEX.</p>
+            </div>
+            <div class="card">
+              <span class="card-kicker">Domain Gap</span>
+              <div class="stat-num accent-cobalt">Lab ≠ Street</div>
+              <h3>Sterile Environments</h3>
+              <p>Flat floors and staged boxes miss curbs, rain glare, cyclists, dogs, dusk shadows, and real pedestrian flow.</p>
+            </div>
+            <div class="card dark">
+              <span class="card-kicker">The Flip</span>
+              <div class="stat-num" style="color:var(--gold);">0$ Hardware</div>
+              <h3>Players Own the Fleet</h3>
+              <p class="muted">Billions of calibrated phone cameras + IMUs already walk outdoors daily. Give people a reason to play—and opt in.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: WHAT BIBO IS TODAY -->
+      <section class="slide" data-title="What Bibo.run Is Today">
+        <div class="slide-inner">
+          <span class="eyebrow">02 · Live Product</span>
+          <h2 class="slide-title">Not a slideware concept. <span class="accent-pine">Already shipping in browsers.</span></h2>
+          <p class="lead">
+            Scan a QR code, crumple the Missing Poster over your live phone camera, and walk your real neighborhood. No install, no bundler, no WebXR requirement.
+          </p>
+          <div class="grid-4">
+            <div class="card compact">
+              <span class="card-kicker">Tracking</span>
+              <h3>6DoF Wasm VIO</h3>
+              <p>17.3 KB <code>#![no_std]</code> Rust tracker works on iOS Safari &amp; non-WebXR Android with self-calibrating FOV &amp; shutter latency.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Perception</span>
+              <h3>In-Browser YOLO</h3>
+              <p>Dedicated Web Worker runs <strong>YOLOv10n</strong> (80 COCO / 25 obstacle classes) + <strong>YOLOv8n-Pose</strong> skeletons on CPU SIMD.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">World &amp; Social</span>
+              <h3>GPS + Golden Beacons</h3>
+              <p>Walking routes, landmark meetups, QR/6-char handshakes, and offline-ready PWA caching.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Ecosystem</span>
+              <h3>SDK + MCP Server</h3>
+              <p><code>sdk/bibo.js</code> lets devs build AR games in 35 lines. Local MCP server turns AI prompts into QR trails.</p>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="art-frame" style="height:175px;">
+              <img src="../assets/art/missing-wife-street.jpg" alt="Missing Bibo's Wife street poster" />
+              <div class="art-caption">Real-street premise hooks retention</div>
+            </div>
+            <div class="art-frame" style="height:175px;">
+              <img src="../assets/art/bibo-duo-meetup.jpg" alt="Two Bibos meeting at a Golden Beacon" />
+              <div class="art-caption">Multi-agent public landmark meetups</div>
+            </div>
+            <div class="art-frame" style="height:175px;">
+              <img src="../assets/comics/issue1-p1-cover.jpg" alt="Bibo manga comic Issue 1 cover" />
+              <div class="art-caption">Lore, comics &amp; Bibo Arcade pull</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: BENCHMARKS -->
+      <section class="slide" data-title="Proven Edge Performance">
+        <div class="slide-inner">
+          <span class="eyebrow">03 · Engineering Edge</span>
+          <h2 class="slide-title">Robotics-grade efficiency on <span class="accent-cobalt">ordinary phones.</span></h2>
+          <p class="lead">
+            Full 160×120 ground-plane Visual-Inertial Odometry (RGBA→gray, gyro-predicted forward/backward KLT, ray unprojection, median/MAD consensus, Shi-Tomasi seeding) in a single zero-alloc Wasm call.
+          </p>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <h3 style="margin:0;">p99 Tail Latency — 2,000 Interleaved Frames</h3>
+              <span class="pill-badge dark">Repro: node tests/tracking.mjs --bench</span>
+            </div>
+            <div class="bench-row">
+              <div>
+                <span class="bench-name">Original JS (bc3d9b5)</span>
+                <span class="bench-sub">p50: 0.619 ms · p95: 1.168 ms</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill old">2.021 ms</div></div>
+              <div class="bench-val">1.0×</div>
+            </div>
+            <div class="bench-row">
+              <div>
+                <span class="bench-name">Optimized JS Fallback</span>
+                <span class="bench-sub">p50: 0.289 ms · p95: 0.318 ms</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill js">0.878 ms</div></div>
+              <div class="bench-val">2.3× p99</div>
+            </div>
+            <div class="bench-row">
+              <div>
+                <span class="bench-name" style="color:var(--blaze-dark);">Rust/Wasm (js/klt.wasm)</span>
+                <span class="bench-sub">p50: 0.144 ms · p95: 0.162 ms</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill wasm">0.197</div></div>
+              <div class="bench-val" style="color:var(--blaze-dark);">10.3× p99</div>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="card compact paper-deep">
+              <span class="card-kicker">Why It Matters</span>
+              <h3>Deterministic Cadence</h3>
+              <p>Tight p99 timing keeps pose + IMU sync clean for downstream robotics trajectory export.</p>
+            </div>
+            <div class="card compact paper-deep">
+              <span class="card-kicker">Thermal Budget</span>
+              <h3>Zero GPU Contention</h3>
+              <p>YOLO runs in a background SIMD CPU Web Worker while Three.js keeps 100% exclusive GPU access.</p>
+            </div>
+            <div class="card compact paper-deep">
+              <span class="card-kicker">Self-Calibrating</span>
+              <h3>Intrinsic Residuals</h3>
+              <p>Online shutter-latency and lens-FOV calibration residuals make heterogeneous phone fleets usable.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: ARCHITECTURE (DATA MINE PIPELINE) -->
+      <section class="slide" data-title="How Bibo Feeds DM Robotics">
+        <div class="slide-inner">
+          <span class="eyebrow">04 · The Architecture</span>
+          <h2 class="slide-title">How street play becomes <span class="accent-mark">DM Robotics</span> training data.</h2>
+          <p class="lead">
+            Edge processing turns chaotic video pixels into lightweight, structured, privacy-safe embodied episodes ready for MuJoCo, <code>dm_robotics</code>, and VLA / navigation pipelines.
+          </p>
+          <div class="pipeline">
+            <div class="pipe-card">
+              <span class="card-kicker">01 · Capture</span>
+              <h3>Phone Sensors</h3>
+              <ul>
+                <li>Rear camera stream</li>
+                <li>Gyro + accelerometer IMU</li>
+                <li>Step cadence &amp; pitch</li>
+                <li>Coarse route waypoints</li>
+              </ul>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-card">
+              <span class="card-kicker">02 · On-Device Edge</span>
+              <h3>Bibo Engine</h3>
+              <ul>
+                <li>Rust/Wasm KLT 6DoF VIO</li>
+                <li>YOLOv10n obstacle boxes</li>
+                <li>YOLOv8n-Pose skeletons</li>
+                <li>FOV &amp; latency residuals</li>
+              </ul>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-card highlight">
+              <span class="card-kicker">03 · Opt-In Sync</span>
+              <h3>Anonymized Mine</h3>
+              <ul>
+                <li>Explicit user consent</li>
+                <li>Structured vectors only</li>
+                <li>Zero faces / raw PII</li>
+                <li>Coarse public segments</li>
+              </ul>
+            </div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-card">
+              <span class="card-kicker">04 · Robotics</span>
+              <h3>DM Robotics</h3>
+              <ul>
+                <li>Sim-to-real calibration</li>
+                <li>Crowd &amp; hazard nav</li>
+                <li>MuJoCo / RLDS episodes</li>
+                <li>Edge-case benchmarks</li>
+              </ul>
+            </div>
+          </div>
+          <div class="code-box" aria-label="Example anonymized episode schema"><span class="code-cmt">// Illustrative opt-in episode packet (zero raw frames, zero exact home GPS)</span>
+{
+  <span class="code-key">"episode_id"</span>: <span class="code-str">"ep_9f3c..."</span>, <span class="code-key">"zone"</span>: <span class="code-str">"geohash6:9q8yyk"</span>, <span class="code-key">"consent"</span>: <span class="code-str">"research_v1"</span>,
+  <span class="code-key">"vio"</span>: { <span class="code-key">"dx"</span>: <span class="code-num">0.42</span>, <span class="code-key">"dz"</span>: <span class="code-num">1.18</span>, <span class="code-key">"pitch_deg"</span>: <span class="code-num">-14.2</span>, <span class="code-key">"fov_resid"</span>: <span class="code-num">0.008</span>, <span class="code-key">"p99_ms"</span>: <span class="code-num">0.197</span> },
+  <span class="code-key">"obstacles"</span>: [{ <span class="code-key">"cls"</span>: <span class="code-str">"bicycle"</span>, <span class="code-key">"conf"</span>: <span class="code-num">0.89</span>, <span class="code-key">"bbox_norm"</span>: [<span class="code-num">0.61</span>, <span class="code-num">0.44</span>, <span class="code-num">0.18</span>, <span class="code-num">0.29</span>] }],
+  <span class="code-key">"pose_agents"</span>: <span class="code-num">2</span>, <span class="code-key">"lighting"</span>: <span class="code-str">"dusk"</span>, <span class="code-key">"action"</span>: <span class="code-str">"sidestep_left"</span>
+}</div>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: 6 HIGH-VALUE DATA STREAMS -->
+      <section class="slide" data-title="Six Robotics Data Streams">
+        <div class="slide-inner">
+          <span class="eyebrow">05 · Signal Inventory</span>
+          <h2 class="slide-title">Six real-world signals DM Robotics <span class="accent-blaze">cannot easily buy.</span></h2>
+          <div class="grid-3">
+            <div class="card compact">
+              <span class="card-kicker">Stream 01</span>
+              <h3>6DoF Ego-Motion &amp; IMU</h3>
+              <p>Continuous metric ground translation, pitch/yaw dynamics, step impacts, and online camera calibration residuals across diverse phone hardware.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Stream 02</span>
+              <h3>25-Class Obstacle Graphs</h3>
+              <p>Temporal tracks of cars, bikes, buses, hydrants, stop signs, benches, dogs, and backpacks from Bibo’s live <code>OBSTACLE_CLASSES</code> set.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Stream 03</span>
+              <h3>Human Pose &amp; Social Flow</h3>
+              <p>On-device <strong>YOLOv8n-Pose</strong> keypoints capture real pedestrian gait, heading changes, and group avoidance without storing faces.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Stream 04</span>
+              <h3>Natural Urban Routing</h3>
+              <p>How humans actually pick sidewalks, detour around construction, cross intersections, and recover from GPS drift between landmarks.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Stream 05</span>
+              <h3>Long-Tail Environments</h3>
+              <p>Harbor mist, harsh noon glare, dusk shadows, wet pavement, narrow alleys, and festival crowds across global cities—organically.</p>
+            </div>
+            <div class="card compact">
+              <span class="card-kicker">Stream 06</span>
+              <h3>Human Attention &amp; Timing</h3>
+              <p>Camera gaze shifts, hazard reaction latency, and real-world action-response pairs driven by interactive AR encounters.</p>
+            </div>
+          </div>
+          <div class="card gold" style="padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <strong style="font-size:0.98rem;">Bonus: Directed Data Collection via MCP</strong>
+            <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;">Spin up a QR trail anywhere → collect targeted edge cases on demand</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: PRIVACY BY DESIGN -->
+      <section class="slide" data-title="Privacy-First Architecture">
+        <div class="slide-inner">
+          <span class="eyebrow">06 · Trust &amp; Compliance</span>
+          <h2 class="slide-title">Privacy isn’t a legal patch. <span class="accent-pine">It’s why the fleet scales.</span></h2>
+          <p class="lead">
+            People refuse spyware apps. Bibo already earns trust by keeping raw camera vision strictly local—any DM Robotics data stream is strictly <strong>opt-in, edge-distilled, and transparent</strong>.
+          </p>
+          <div class="grid-2">
+            <div class="card">
+              <span class="card-kicker" style="color:var(--pine);">Built Into Bibo Today</span>
+              <h3>Local-First Guarantee</h3>
+              <ul class="clean-list" style="margin-top:10px;">
+                <li><span class="check">✓</span><span><strong>Zero raw video leaves the phone.</strong> YOLOv10n &amp; Pose execute inside an isolated local Web Worker.</span></li>
+                <li><span class="check">✓</span><span><strong>Exact GPS never shared</strong> with other players during Golden Beacon meetups.</span></li>
+                <li><span class="check">✓</span><span><strong>Serverless QR trails</strong> keep coordinates inside the URL fragment rather than a central tracker.</span></li>
+              </ul>
+            </div>
+            <div class="card dark">
+              <span class="card-kicker">Proposed DM Robotics Layer</span>
+              <h3>Explicit Opt-In “Research Mode”</h3>
+              <ul class="clean-list" style="margin-top:10px;">
+                <li><span class="check gold">★</span><span><strong>Clear toggle + value exchange:</strong> players opt in for rare skins, badges, or arcade credits.</span></li>
+                <li><span class="check gold">★</span><span><strong>Vectors, not pixels:</strong> upload only anonymized tracks, bounding boxes, pose skeletons &amp; IMU curves.</span></li>
+                <li><span class="check gold">★</span><span><strong>Public-zone fencing:</strong> coarse geohashes and verified public trails exclude private residences.</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: FLYWHEEL & UNIT ECONOMICS -->
+      <section class="slide" data-title="Flywheel & Unit Economics">
+        <div class="slide-inner">
+          <span class="eyebrow">07 · Economics &amp; Moat</span>
+          <h2 class="slide-title">A self-funding flywheel vs. <span class="accent-blaze">100× teleop burn.</span></h2>
+          <div class="flywheel-strip">
+            <div class="fw-step">
+              <span class="num">1</span>
+              <h4>Fun QR Trails</h4>
+              <p>AI/MCP + community builders drop new walks in any city.</p>
+            </div>
+            <div class="fw-step">
+              <span class="num">2</span>
+              <h4>Organic Walkers</h4>
+              <p>Zero-install link converts street foot traffic instantly.</p>
+            </div>
+            <div class="fw-step">
+              <span class="num">3</span>
+              <h4>Opt-In Telemetry</h4>
+              <p>Edge-distilled VIO, obstacle &amp; pose episodes stream in.</p>
+            </div>
+            <div class="fw-step">
+              <span class="num">4</span>
+              <h4>Smarter Policies</h4>
+              <p>DM Robotics trains on messy real-world distributions.</p>
+            </div>
+            <div class="fw-step" style="background:var(--ink);color:var(--paper);">
+              <span class="num" style="color:var(--ink);">5</span>
+              <h4>Better AR + Rewards</h4>
+              <p style="color:rgba(244,238,226,0.78);">Stronger vision powers richer monsters, gear &amp; retention.</p>
+            </div>
+          </div>
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Lab / Teleop Robot Fleet</th>
+                <th class="col-bibo">bibo.run Opt-In Fleet</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Hardware CAPEX</strong></td>
+                <td>$10K–$100K per unit + repairs</td>
+                <td class="col-bibo">$0 — players bring phones</td>
+              </tr>
+              <tr>
+                <td><strong>Operator Cost</strong></td>
+                <td>Hourly paid drivers / engineers</td>
+                <td class="col-bibo">Intrinsic play + low-cost virtual rewards</td>
+              </tr>
+              <tr>
+                <td><strong>Environment Diversity</strong></td>
+                <td>1–3 controlled labs or test tracks</td>
+                <td class="col-bibo">Any sidewalk, city, weather, or crowd</td>
+              </tr>
+              <tr>
+                <td><strong>Onboarding Friction</strong></td>
+                <td>Ship hardware, calibrate, schedule</td>
+                <td class="col-bibo">Scan a QR code in 3 seconds</td>
+              </tr>
+              <tr>
+                <td><strong>Edge-Case Targeting</strong></td>
+                <td>Slow manual campaign logistics</td>
+                <td class="col-bibo">MCP-generated trail bounties on demand</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: ROADMAP -->
+      <section class="slide" data-title="3-Phase Roadmap">
+        <div class="slide-inner">
+          <span class="eyebrow">08 · Execution Plan</span>
+          <h2 class="slide-title">Three phases from WebAR game to <span class="accent-cobalt">robotics dataset.</span></h2>
+          <div class="grid-3">
+            <div class="card">
+              <span class="pill-badge pine" style="margin-bottom:10px;">Phase 1 · Live Now</span>
+              <h3>Play &amp; Core Stack</h3>
+              <ul class="clean-list" style="margin-top:8px;">
+                <li><span class="check">✓</span><span>17.3 KB Rust/Wasm 6DoF VIO live on <code>bibo.run</code></span></li>
+                <li><span class="check">✓</span><span>In-browser YOLOv10n + YOLOv8n-Pose worker</span></li>
+                <li><span class="check">✓</span><span><code>sdk/bibo.js</code>, Bibo Arcade &amp; MCP trail builder</span></li>
+                <li><span class="check">✓</span><span>Public landmark multiplayer &amp; QR handshakes</span></li>
+              </ul>
+            </div>
+            <div class="card" style="border-color:var(--blaze);box-shadow:0 5px 0 var(--blaze);">
+              <span class="pill-badge blaze" style="margin-bottom:10px;">Phase 2 · Next 90 Days</span>
+              <h3>Opt-In Telemetry Spec</h3>
+              <ul class="clean-list" style="margin-top:8px;">
+                <li><span class="check warn">→</span><span>Finalize structured episode schema (RLDS / EBML-ready)</span></li>
+                <li><span class="check warn">→</span><span>Add explicit “Research Mode” consent &amp; reward toggle</span></li>
+                <li><span class="check warn">→</span><span>Ship quality scorer (VIO lock, FPS, calibration health)</span></li>
+                <li><span class="check warn">→</span><span>Run first public-zone pilot trails &amp; privacy audit</span></li>
+              </ul>
+            </div>
+            <div class="card">
+              <span class="pill-badge cobalt" style="margin-bottom:10px;">Phase 3 · Scale</span>
+              <h3>DM Robotics Data Bridge</h3>
+              <ul class="clean-list" style="margin-top:8px;">
+                <li><span class="check gold">★</span><span>Export multi-city navigation &amp; obstacle benchmarks</span></li>
+                <li><span class="check gold">★</span><span>Direct ingestion into MuJoCo / <code>dm_robotics</code> eval suites</span></li>
+                <li><span class="check gold">★</span><span>Targeted “bounty trails” for rare lighting &amp; hazards</span></li>
+                <li><span class="check gold">★</span><span>Expand fleet via third-party <code>sdk/bibo.js</code> games</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 10: CLOSING / ASK -->
+      <section class="slide" data-title="Partner With Bibo.run">
+        <div class="slide-inner">
+          <div class="cover-grid">
+            <div style="display:flex;flex-direction:column;gap:18px;">
+              <span class="eyebrow">09 · The Ask</span>
+              <h2 class="hero-title" style="font-size:clamp(2rem,4.4vw,3.5rem);">
+                Stop training robots in empty labs. <span class="accent-blaze">Mine the real street.</span>
+              </h2>
+              <p class="lead">
+                The WebAR engine, vision worker, and developer SDK are already live. We are looking for a robotics partner to shape the opt-in telemetry schema and launch the first street-scale data sprint.
+              </p>
+              <div class="grid-2" style="gap:12px;">
+                <div class="card compact paper-deep">
+                  <span class="card-kicker">Track A</span>
+                  <h3>Design Partner</h3>
+                  <p>Co-define episode format, hazard taxonomy &amp; calibration metrics for DM Robotics.</p>
+                </div>
+                <div class="card compact paper-deep">
+                  <span class="card-kicker">Track B</span>
+                  <h3>Pilot Data Sprint</h3>
+                  <p>Sponsor 3–5 public city trails to validate yield, quality &amp; privacy guarantees.</p>
+                </div>
+              </div>
+              <div class="badge-row">
+                <a class="btn primary" href="https://bibo.run/" target="_blank" rel="noopener">Play bibo.run ↗</a>
+                <a class="btn dark" href="https://github.com/sootboot12-hub/bibo.js" target="_blank" rel="noopener">GitHub Repo ↗</a>
+                <a class="btn" href="https://bibo.run/examples/hello-ar/" target="_blank" rel="noopener">AR SDK Starter</a>
+                <a class="btn" href="https://bibo.run/games/" target="_blank" rel="noopener">Bibo Arcade</a>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="art-frame" style="aspect-ratio:1/1;background:#fff;padding:18px;">
+                <img src="../assets/harbor-mist-qr.png" alt="Scan to launch Harbor Mist Circuit on bibo.run" style="object-fit:contain;" />
+              </div>
+              <div class="card compact dark" style="text-align:center;">
+                <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--gold);">SCAN TO TEST LIVE</span>
+                <p class="muted" style="font-size:0.84rem;margin-top:4px;">Harbor Mist Circuit · Zero install on iOS &amp; Android</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="deck-footer">
+      <div class="controls-group">
+        <button class="btn" id="btn-prev" type="button">← Prev</button>
+        <span class="slide-counter" id="slide-counter">01 / 10</span>
+        <button class="btn primary" id="btn-next" type="button">Next →</button>
+      </div>
+      <span class="hint-text">Use ← / → / Space · G for Grid · F Fullscreen · P PDF</span>
+      <div class="controls-group">
+        <button class="btn" id="btn-fullscreen" type="button" title="Toggle fullscreen (F)">Full</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Slide Overview Modal -->
+  <div class="overview-modal" id="overview-modal" role="dialog" aria-modal="true" aria-label="Slide overview">
+    <div class="overview-inner">
+      <div class="overview-head">
+        <h2 style="font-size:1.3rem;letter-spacing:-0.02em;">Deck Overview — 10 Slides</h2>
+        <button class="btn" id="btn-close-overview" type="button">Close (Esc)</button>
+      </div>
+      <div class="overview-grid" id="overview-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      const counter = document.getElementById('slide-counter');
+      const progressFill = document.getElementById('progress-fill');
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      const btnOverview = document.getElementById('btn-overview');
+      const btnCloseOverview = document.getElementById('btn-close-overview');
+      const btnFullscreen = document.getElementById('btn-fullscreen');
+      const btnPrint = document.getElementById('btn-print');
+      const overviewModal = document.getElementById('overview-modal');
+      const overviewGrid = document.getElementById('overview-grid');
+      const viewport = document.getElementById('slides-viewport');
+
+      let current = 0;
+
+      // Parse initial slide from hash (#slide=3 or #3)
+      const hashMatch = window.location.hash.match(/(\d+)/);
+      if (hashMatch) {
+        const idx = parseInt(hashMatch[1], 10) - 1;
+        if (idx >= 0 && idx < total) current = idx;
+      }
+
+      function pad(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function buildOverview() {
+        overviewGrid.innerHTML = '';
+        slides.forEach((slide, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'ov-card' + (idx === current ? ' current' : '');
+          const num = document.createElement('span');
+          num.className = 'ov-num';
+          num.textContent = `SLIDE ${pad(idx + 1)}`;
+          const title = document.createElement('span');
+          title.className = 'ov-title';
+          title.textContent = slide.dataset.title || `Slide ${idx + 1}`;
+          card.appendChild(num);
+          card.appendChild(title);
+          card.addEventListener('click', () => {
+            goTo(idx);
+            closeOverview();
+          });
+          overviewGrid.appendChild(card);
+        });
+      }
+
+      function render() {
+        slides.forEach((slide, idx) => {
+          slide.classList.remove('active', 'prev');
+          if (idx === current) {
+            slide.classList.add('active');
+            slide.scrollTop = 0;
+          } else if (idx < current) {
+            slide.classList.add('prev');
+          }
+        });
+        counter.textContent = `${pad(current + 1)} / ${pad(total)}`;
+        progressFill.style.width = `${((current + 1) / total) * 100}%`;
+        btnPrev.disabled = current === 0;
+        btnNext.disabled = current === total - 1;
+        history.replaceState(null, '', `#${current + 1}`);
+        if (overviewModal.classList.contains('open')) {
+          buildOverview();
+        }
+      }
+
+      function goTo(idx) {
+        const next = Math.max(0, Math.min(total - 1, idx));
+        if (next === current) return;
+        current = next;
+        render();
+      }
+
+      function openOverview() {
+        buildOverview();
+        overviewModal.classList.add('open');
+      }
+
+      function closeOverview() {
+        overviewModal.classList.remove('open');
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      btnPrev.addEventListener('click', () => goTo(current - 1));
+      btnNext.addEventListener('click', () => goTo(current + 1));
+      btnOverview.addEventListener('click', openOverview);
+      btnCloseOverview.addEventListener('click', closeOverview);
+      btnFullscreen.addEventListener('click', toggleFullscreen);
+      btnPrint.addEventListener('click', () => window.print());
+
+      overviewModal.addEventListener('click', (e) => {
+        if (e.target === overviewModal) closeOverview();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.target.closest('input, textarea, select')) return;
+        if (e.key === 'Escape') {
+          closeOverview();
+          return;
+        }
+        if (overviewModal.classList.contains('open')) return;
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (e.key === 'Home') {
+          goTo(0);
+        } else if (e.key === 'End') {
+          goTo(total - 1);
+        } else if (e.key.toLowerCase() === 'g') {
+          openOverview();
+        } else if (e.key.toLowerCase() === 'f') {
+          toggleFullscreen();
+        } else if (e.key.toLowerCase() === 'p') {
+          e.preventDefault();
+          window.print();
+        }
+      });
+
+      // Touch swipe navigation
+      let touchX = null;
+      let touchY = null;
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchX = e.touches[0].clientX;
+        touchY = e.touches[0].clientY;
+      }, { passive: true });
+
+      viewport.addEventListener('touchend', (e) => {
+        if (touchX === null || touchY === null) return;
+        const dx = e.changedTouches[0].clientX - touchX;
+        const dy = e.changedTouches[0].clientY - touchY;
+        touchX = null;
+        touchY = null;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          if (dx < 0) goTo(current + 1);
+          else goTo(current - 1);
+        }
+      }, { passive: true });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
