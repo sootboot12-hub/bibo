@@ -2,405 +2,184 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#ff4d1a" />
-  <title>bibo.run — World 2D Map &amp; Trail Builder</title>
-  <meta name="description" content="Explore the whole world in a free, zero-API-key 2D MapLibre + OpenFreeMap trail builder for bibo.run." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4eee2" />
+  <title>bibo.run</title>
+  <meta name="description" content="bibo.run — full-screen world map with live square profile pins backed by Supabase." />
   <link rel="icon" type="image/jpeg" href="./assets/art/bibo-app-icon.jpg" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
     :root {
       --paper: #f4eee2;
-      --paper-deep: #e7decb;
-      --card: #fffaf0;
       --ink: #141914;
-      --ink-soft: #434b42;
-      --blaze: #ff4d1a;
       --gold: #f4b400;
-      --pine: #1f6e43;
-      --cobalt: #2155cd;
-      --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: "Space Mono", ui-monospace, monospace;
+      --blaze: #ff4d1a;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
+      width: 100%;
       height: 100%;
-      width: 100%;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: var(--font-display);
       overflow: hidden;
-    }
-    .app-shell {
-      display: flex;
-      flex-direction: column;
-      height: 100dvh;
-      width: 100%;
-    }
-    header {
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
       background: var(--paper);
-      border-bottom: 3px solid var(--ink);
-      z-index: 20;
-      flex-wrap: wrap;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 7px;
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      text-decoration: none;
-      color: var(--ink);
-    }
-    .stamp {
-      font-size: 11px;
-      padding: 2px 7px;
-      background: var(--blaze);
-      color: var(--paper);
-      border: 2px solid var(--ink);
-      border-radius: 7px;
-      box-shadow: 0 2px 0 var(--ink);
-      transform: rotate(-3deg);
-    }
-    .nav-btns {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 7px 11px;
-      background: var(--paper-deep);
-      color: var(--ink);
-      text-decoration: none;
-      border: 2px solid var(--ink);
-      border-radius: 9px;
-      box-shadow: 0 2.5px 0 var(--ink);
       font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-    .btn.primary { background: var(--blaze); color: #fff; }
-    .btn.gold { background: var(--gold); color: var(--ink); }
-    .btn.dark { background: var(--ink); color: var(--paper); }
-    .btn.pine { background: var(--pine); color: #fff; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    /* Map area */
-    .map-stage {
-      flex: 1 1 auto;
-      position: relative;
-      overflow: hidden;
     }
     #world-map {
-      position: absolute;
+      position: fixed;
       inset: 0;
       width: 100%;
-      height: 100%;
-      filter: sepia(0.08) saturate(1.06) contrast(1.02);
+      height: 100dvh;
+      filter: sepia(0.06) saturate(1.06) contrast(1.02);
     }
 
-    /* Floating Search + Style bar */
-    .top-controls {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      right: 12px;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-      pointer-events: none;
-      z-index: 10;
-    }
-    .top-controls > * { pointer-events: auto; }
-    .search-box {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--card);
-      border: 2.5px solid var(--ink);
-      border-radius: 12px;
-      box-shadow: 0 4px 0 var(--ink);
-      padding: 4px 6px 4px 10px;
-      flex: 1 1 240px;
-      max-width: 400px;
-    }
-    .search-box input {
-      border: none;
-      background: transparent;
-      outline: none;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--ink);
-      width: 100%;
-    }
-    .search-box input::placeholder { color: var(--ink-soft); }
-
-    .style-pills {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .pill {
-      padding: 7px 10px;
-      background: var(--card);
-      border: 2px solid var(--ink);
-      border-radius: 999px;
+    /* Square Avatar Pins on Map */
+    .sq-pin {
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      border: 3px solid var(--ink);
       box-shadow: 0 3px 0 var(--ink);
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      font-weight: 700;
-      cursor: pointer;
-      color: var(--ink);
-    }
-    .pill.active {
-      background: var(--ink);
-      color: var(--gold);
-    }
-
-    /* Bottom Trail Builder Dock */
-    .dock {
-      position: absolute;
-      left: 12px;
-      right: 12px;
-      bottom: max(12px, env(safe-area-inset-bottom));
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-width: 560px;
-      pointer-events: none;
-    }
-    .dock > * { pointer-events: auto; }
-    .city-strip {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .trail-card {
-      background: var(--card);
-      border: 3px solid var(--ink);
-      border-radius: 16px;
-      box-shadow: 0 5px 0 var(--ink);
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .trail-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .trail-title {
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-    }
-    .trail-meta {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--ink-soft);
-    }
-    .trail-actions {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    /* Custom Markers */
-    .bibo-user-pin {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 3px solid var(--ink);
-      box-shadow: 0 3px 0 var(--ink), 0 0 0 6px rgba(255, 77, 26, 0.28);
       overflow: hidden;
       background: var(--gold);
     }
-    .bibo-user-pin img {
+    .sq-pin.user {
+      width: 54px;
+      height: 54px;
+      border-color: var(--blaze);
+      box-shadow: 0 4px 0 var(--ink), 0 0 0 3px var(--ink);
+    }
+    .sq-pin img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
-    .bibo-stop-pin {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: var(--gold);
-      color: var(--ink);
-      border: 2.5px solid var(--ink);
-      box-shadow: 0 3px 0 var(--ink);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .bibo-stop-pin.first { background: var(--blaze); color: #fff; }
-    .bibo-stop-pin.last { background: var(--pine); color: #fff; }
 
-    /* Roaming Demo Bibo Markers */
-    .bibo-walker-pin {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      cursor: pointer;
-      user-select: none;
+    /* One Square Profile Frame Button (change photo) */
+    .avatar-dock {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 20;
     }
-    .bibo-walker-dot {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      border: 2.5px solid var(--ink);
-      box-shadow: 0 2.5px 0 var(--ink);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--ink);
+    .avatar-btn {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      padding: 0;
+      border-radius: 14px;
+      border: 3px solid var(--ink);
+      box-shadow: 0 5px 0 var(--ink);
       background: var(--gold);
-      transition: transform 0.15s ease;
+      overflow: hidden;
+      cursor: pointer;
+      display: block;
     }
-    .bibo-walker-pin:hover .bibo-walker-dot { transform: scale(1.12); }
-    .bibo-walker-tag {
-      padding: 1px 5px;
-      background: rgba(20, 25, 20, 0.88);
-      color: var(--paper);
-      border-radius: 5px;
-      font-family: var(--font-mono);
-      font-size: 9px;
+    .avatar-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .avatar-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .avatar-edit-dot {
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--gold);
+      border: 1.5px solid var(--paper);
+      font-size: 13px;
       font-weight: 700;
-      white-space: nowrap;
-      letter-spacing: 0.03em;
+      line-height: 19px;
+      text-align: center;
+    }
+
+    /* Minimal AR button */
+    .ar-btn {
+      position: fixed;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 20;
+      padding: 12px 16px;
+      background: var(--blaze);
+      color: #fff;
+      text-decoration: none;
+      border: 3px solid var(--ink);
+      border-radius: 12px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .ar-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
     }
 
     .toast {
-      position: absolute;
+      position: fixed;
       left: 50%;
-      top: 72px;
+      top: max(16px, env(safe-area-inset-top));
       transform: translateX(-50%);
       background: var(--ink);
       color: var(--gold);
       border: 2px solid var(--gold);
       border-radius: 10px;
-      padding: 7px 14px;
-      font-family: var(--font-mono);
+      padding: 6px 12px;
       font-size: 11px;
       font-weight: 700;
       z-index: 30;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.18s ease;
     }
     .toast.show { opacity: 1; }
 
-    /* Move attribution slightly up on narrow screens */
     .maplibregl-ctrl-attrib {
-      font-family: var(--font-mono) !important;
-      font-size: 10px !important;
-      background: rgba(244, 238, 226, 0.85) !important;
-    }
-    @media (max-width: 600px) {
-      .nav-btns .hide-sm { display: none; }
-      .brand { font-size: 19px; }
+      font-size: 9px !important;
+      opacity: 0.65;
+      background: rgba(244, 238, 226, 0.72) !important;
     }
   </style>
 </head>
 <body>
-  <div class="app-shell">
-    <header>
-      <a class="brand" href="./index.html?play=1" target="_top">BIBO<span class="stamp">MAP</span></a>
-      <nav class="nav-btns" aria-label="Primary">
-        <a class="btn gold" href="./market.html" target="_top">MARKET</a>
-        <a class="btn hide-sm" href="./stats.html" target="_top">STATS</a>
-        <a class="btn hide-sm" href="./comics.html" target="_top">COMICS</a>
-        <a class="btn hide-sm" href="./blog.html" target="_top">BLOG</a>
-        <a id="btn-play-ar-top" class="btn primary" href="./index.html?play=1" target="_top">← PLAY AR</a>
-      </nav>
-    </header>
+  <div id="world-map" aria-label="Full-screen world map"></div>
 
-    <div class="map-stage">
-      <div id="world-map" role="application" aria-label="Interactive 2D world map"></div>
-
-      <div class="top-controls">
-        <form id="search-form" class="search-box" role="search">
-          <input id="search-input" type="search" placeholder="Search any city or park..." autocomplete="off" />
-          <button class="btn dark" type="submit">GO</button>
-        </form>
-        <button id="btn-locate" class="btn gold" type="button">◎ MY GPS</button>
-        <button id="btn-bots" class="btn pine" type="button">BOTS: ON</button>
-        <div class="style-pills" role="group" aria-label="Map style">
-          <button class="pill active" data-style="https://tiles.openfreemap.org/styles/liberty" type="button">LIBERTY</button>
-          <button class="pill" data-style="https://tiles.openfreemap.org/styles/positron" type="button">PAPER</button>
-          <button class="pill" data-style="https://tiles.openfreemap.org/styles/bright" type="button">BRIGHT</button>
-        </div>
-      </div>
-
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-      <div class="dock">
-        <div class="city-strip">
-          <button class="pill" data-fly="139.7671,35.6812,13.5" type="button">TOKYO</button>
-          <button class="pill" data-fly="77.5946,12.9716,13" type="button">BENGALURU</button>
-          <button class="pill" data-fly="-122.4194,37.7749,13" type="button">SF</button>
-          <button class="pill" data-fly="-9.1393,38.7223,13.5" type="button">LISBON</button>
-          <button class="pill" data-fly="-97.7431,30.2672,13" type="button">AUSTIN</button>
-          <button class="pill" data-fly="-0.1276,51.5072,12.5" type="button">LONDON</button>
-        </div>
-
-        <section class="trail-card" aria-label="Trail Builder">
-          <div class="trail-head">
-            <span class="trail-title">Tap the map to drop trail stops (free · no API key)</span>
-            <span id="trail-meta" class="trail-meta">0 stops · 0 m</span>
-          </div>
-          <div class="trail-actions">
-            <button id="btn-undo" class="btn" type="button" disabled>UNDO</button>
-            <button id="btn-clear" class="btn" type="button" disabled>CLEAR</button>
-            <button id="btn-copy-url" class="btn pine" type="button" disabled>COPY TRAIL LINK</button>
-            <a id="btn-launch-ar" class="btn primary" href="./index.html?play=1" target="_top" style="pointer-events:none;opacity:0.45;">LAUNCH IN AR →</a>
-          </div>
-        </section>
-      </div>
-    </div>
+  <div class="avatar-dock">
+    <button id="avatar-btn" class="avatar-btn" type="button" aria-label="Change profile picture">
+      <img id="avatar-img" src="./assets/art/bibo-app-icon.jpg" alt="Profile picture" />
+      <span class="avatar-edit-dot" aria-hidden="true">+</span>
+    </button>
+    <input id="avatar-input" type="file" accept="image/*" hidden />
   </div>
 
+  <a id="ar-btn" class="ar-btn" href="./index.html?play=1" target="_top">AR →</a>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
   <script type="module">
-    const isEmbeddedHome = new URLSearchParams(location.search).get('embed') === '1';
-    const topPlayBtn = document.getElementById('btn-play-ar-top');
-    if (isEmbeddedHome && topPlayBtn) {
-      topPlayBtn.textContent = 'START AR →';
-      topPlayBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        window.parent.postMessage({ type: 'bibo-enter-ar' }, location.origin);
-      });
-    }
+    const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
+    const AVATAR_BUCKET = 'bibo-avatars';
+    const AVATAR_STORAGE_KEY = 'bibo_map_avatar_url_v1';
+    const DEFAULT_AVATAR = './assets/art/bibo-app-icon.jpg';
+
+    const BOT_AVATARS = [
+      './assets/art/bibo-wife-portrait.jpg',
+      './assets/art/bibo-victory-badge.jpg',
+      './assets/art/bibo-duo-meetup.jpg',
+      './assets/art/missing-wife-street.jpg',
+      './assets/art/bibo-city-adventure.jpg',
+    ];
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -408,284 +187,112 @@
       toastEl.textContent = msg;
       toastEl.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
     }
 
-    const DEFAULT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-    let currentStyleUrl = DEFAULT_STYLE;
+    // Embedded inside index.html?
+    const isEmbedded = new URLSearchParams(location.search).get('embed') === '1';
+    const arBtn = document.getElementById('ar-btn');
+    if (isEmbedded && arBtn) {
+      arBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'bibo-enter-ar' }, location.origin);
+      });
+    }
 
+    // Load saved avatar
+    let currentAvatarUrl = localStorage.getItem(AVATAR_STORAGE_KEY) || DEFAULT_AVATAR;
+    const avatarImg = document.getElementById('avatar-img');
+    const avatarBtn = document.getElementById('avatar-btn');
+    const avatarInput = document.getElementById('avatar-input');
+    avatarImg.src = currentAvatarUrl;
+
+    let userPinImg = null;
+    let userMarker = null;
+
+    function applyAvatar(url) {
+      currentAvatarUrl = url;
+      avatarImg.src = url;
+      if (userPinImg) userPinImg.src = url;
+    }
+
+    async function cropToSquareJpeg(file, size = 256) {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width, bitmap.height);
+      const sx = (bitmap.width - side) / 2;
+      const sy = (bitmap.height - side) / 2;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
+      bitmap.close?.();
+      return await new Promise((resolve, reject) => {
+        c.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode image'))),
+          'image/jpeg',
+          0.84
+        );
+      });
+    }
+
+    avatarBtn.addEventListener('click', () => avatarInput.click());
+    avatarInput.addEventListener('change', async () => {
+      const file = avatarInput.files?.[0];
+      avatarInput.value = '';
+      if (!file) return;
+      showToast('Uploading...');
+      try {
+        const blob = await cropToSquareJpeg(file, 256);
+        const filename = `${(crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2))}.jpg`;
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${AVATAR_BUCKET}/${filename}`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'image/jpeg',
+          },
+          body: blob,
+        });
+        if (!res.ok) {
+          throw new Error(`Upload failed (${res.status})`);
+        }
+        const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${AVATAR_BUCKET}/${filename}`;
+        localStorage.setItem(AVATAR_STORAGE_KEY, publicUrl);
+        applyAvatar(publicUrl);
+        showToast('Saved!');
+      } catch (err) {
+        showToast(err?.message || 'Upload failed.');
+      }
+    });
+
+    // Full-screen free MapLibre + OpenFreeMap
     const map = new maplibregl.Map({
       container: 'world-map',
-      style: DEFAULT_STYLE,
-      center: [20, 22],
-      zoom: 1.8,
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: [139.7671, 35.6812],
+      zoom: 15,
       attributionControl: true,
     });
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-
-    const stops = []; // [{ lat, lng }]
-    const stopMarkers = [];
-    let userMarker = null;
-    let currentRouteGeo = null;
-
-    const trailMeta = document.getElementById('trail-meta');
-    const btnUndo = document.getElementById('btn-undo');
-    const btnClear = document.getElementById('btn-clear');
-    const btnCopyUrl = document.getElementById('btn-copy-url');
-    const btnLaunch = document.getElementById('btn-launch-ar');
 
     function haversineM(a, b) {
       const R = 6371000;
       const toRad = (d) => (d * Math.PI) / 180;
-      const dLat = toRad(b.lat - a.lat);
-      const dLng = toRad(b.lng - a.lng);
+      const dLat = toRad(b[1] - a[1]);
+      const dLng = toRad(b[0] - a[0]);
       const s = Math.sin(dLat / 2) ** 2 +
-        Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+        Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
       return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
     }
 
-    function ensureRouteLayers() {
-      if (!map.getSource('bibo-route')) {
-        map.addSource('bibo-route', {
-          type: 'geojson',
-          data: currentRouteGeo || { type: 'FeatureCollection', features: [] },
-        });
-      }
-      if (!map.getLayer('bibo-route-outline')) {
-        map.addLayer({
-          id: 'bibo-route-outline',
-          type: 'line',
-          source: 'bibo-route',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#141914', 'line-width': 9 },
-        });
-      }
-      if (!map.getLayer('bibo-route-line')) {
-        map.addLayer({
-          id: 'bibo-route-line',
-          type: 'line',
-          source: 'bibo-route',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: {
-            'line-color': '#f4b400',
-            'line-width': 5,
-            'line-dasharray': [1.8, 1.4],
-          },
-        });
-      }
+    function offsetLatLng(lng, lat, dxM, dyM) {
+      return [
+        lng + dxM / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180))),
+        lat + dyM / 111320,
+      ];
     }
 
-    map.on('load', ensureRouteLayers);
-    map.on('style.load', () => {
-      ensureRouteLayers();
-      if (currentRouteGeo && map.getSource('bibo-route')) {
-        map.getSource('bibo-route').setData(currentRouteGeo);
-      }
-    });
-
-    function buildTrailUrl() {
-      const encoded = stops.map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`).join(';');
-      return `${location.origin}${location.pathname.replace(/map\.html$/, '')}?trail=${encodeURIComponent(encoded)}`;
-    }
-
-    function updateMarkersAndUi(distanceM = null) {
-      while (stopMarkers.length) stopMarkers.pop().remove();
-      stops.forEach((s, i) => {
-        const el = document.createElement('div');
-        el.className = 'bibo-stop-pin' + (i === 0 ? ' first' : i === stops.length - 1 ? ' last' : '');
-        el.textContent = String(i + 1);
-        const m = new maplibregl.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(map);
-        stopMarkers.push(m);
-      });
-
-      let dist = distanceM;
-      if (dist === null) {
-        dist = 0;
-        for (let i = 1; i < stops.length; i++) dist += haversineM(stops[i - 1], stops[i]);
-      }
-      const mins = Math.max(1, Math.round(dist / 80));
-      const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
-      trailMeta.textContent = stops.length >= 2
-        ? `${stops.length} stops · ${distLabel} · ~${mins} min walk`
-        : `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'} · ${distLabel}`;
-
-      btnUndo.disabled = stops.length === 0;
-      btnClear.disabled = stops.length === 0;
-      const ready = stops.length >= 2;
-      btnCopyUrl.disabled = !ready;
-      btnLaunch.style.pointerEvents = ready ? 'auto' : 'none';
-      btnLaunch.style.opacity = ready ? '1' : '0.45';
-      if (ready) btnLaunch.href = buildTrailUrl();
-    }
-
-    async function refreshRoute() {
-      if (stops.length < 2) {
-        currentRouteGeo = { type: 'FeatureCollection', features: [] };
-        if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
-        updateMarkersAndUi(0);
-        return;
-      }
-
-      // Immediate straight-line preview while fetching pedestrian OSRM route
-      const directCoords = stops.map((s) => [s.lng, s.lat]);
-      currentRouteGeo = {
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: directCoords },
-      };
-      if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
-      updateMarkersAndUi();
-
-      try {
-        const coordsParam = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
-        const res = await fetch(
-          `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordsParam}?overview=full&geometries=geojson`
-        );
-        if (!res.ok) return;
-        const data = await res.json();
-        const route = data?.routes?.[0];
-        if (route?.geometry) {
-          currentRouteGeo = { type: 'Feature', geometry: route.geometry };
-          if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
-          updateMarkersAndUi(route.distance);
-        }
-      } catch {
-        // Offline or OSRM unavailable: keep direct line fallback
-      }
-    }
-
-    map.on('click', (e) => {
-      if (stops.length >= 6) {
-        showToast('Max 6 stops per trail. Tap Undo or Clear.');
-        return;
-      }
-      stops.push({ lat: e.lngLat.lat, lng: e.lngLat.lng });
-      refreshRoute();
-    });
-
-    btnUndo.addEventListener('click', () => {
-      stops.pop();
-      refreshRoute();
-    });
-
-    btnClear.addEventListener('click', () => {
-      stops.length = 0;
-      refreshRoute();
-      showToast('Trail cleared.');
-    });
-
-    btnCopyUrl.addEventListener('click', async () => {
-      const url = buildTrailUrl();
-      try {
-        await navigator.clipboard.writeText(url);
-        showToast('Trail link copied!');
-      } catch {
-        prompt('Copy this trail link:', url);
-      }
-    });
-
-    // Style switcher
-    document.querySelectorAll('.style-pills .pill').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextStyle = btn.dataset.style;
-        if (!nextStyle || nextStyle === currentStyleUrl) return;
-        currentStyleUrl = nextStyle;
-        document.querySelectorAll('.style-pills .pill').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        map.setStyle(nextStyle);
-      });
-    });
-
-    // Quick-jump cities
-    document.querySelectorAll('[data-fly]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const [lng, lat, zoom] = btn.dataset.fly.split(',').map(Number);
-        map.flyTo({ center: [lng, lat], zoom, speed: 1.4 });
-      });
-    });
-
-    // Search via OpenStreetMap Nominatim (free, zero API key)
-    document.getElementById('search-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const q = document.getElementById('search-input').value.trim();
-      if (!q) return;
-      showToast(`Searching "${q}"...`);
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
-        const items = await res.json();
-        if (!items?.length) {
-          showToast('Place not found.');
-          return;
-        }
-        const hit = items[0];
-        map.flyTo({ center: [Number(hit.lon), Number(hit.lat)], zoom: 14, speed: 1.4 });
-        showToast(hit.display_name.split(',')[0]);
-      } catch {
-        showToast('Search unavailable right now.');
-      }
-    });
-
-    // Locate user via browser GPS
-    document.getElementById('btn-locate').addEventListener('click', () => {
-      if (!navigator.geolocation) {
-        showToast('GPS not supported in this browser.');
-        return;
-      }
-      showToast('Finding your location...');
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lng = pos.coords.longitude;
-          const lat = pos.coords.latitude;
-          if (!userMarker) {
-            const el = document.createElement('div');
-            el.className = 'bibo-user-pin';
-            const img = document.createElement('img');
-            img.src = './assets/art/bibo-app-icon.jpg';
-            img.alt = 'You';
-            el.appendChild(img);
-            userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
-          } else {
-            userMarker.setLngLat([lng, lat]);
-          }
-          map.flyTo({ center: [lng, lat], zoom: 15.5, speed: 1.5 });
-          spawnWalkersAround(lng, lat);
-          showToast('Located! Demo Bibos are walking nearby streets.');
-        },
-        () => showToast('Location permission denied or unavailable.'),
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    });
-
-    // -------------------- Roaming Demo Street Walkers (Bot Preview) --------------------
-    const WALKER_ROSTER = [
-      { name: 'KUMO (BOT)', badge: 'B', bg: '#ff4d1a', fg: '#fff', skin: 'Trail Blaze' },
-      { name: 'SOLA (BOT)', badge: 'N', bg: '#14f195', fg: '#141914', skin: 'Sunburst Nomad' },
-      { name: 'NOVA (BOT)', badge: 'A', bg: '#9945ff', fg: '#fff', skin: 'Starlight Cosmonaut' },
-      { name: 'KASA (BOT)', badge: 'S', bg: '#f4b400', fg: '#141914', skin: 'Prism Shogun' },
-      { name: 'MOCHI (BOT)', badge: 'C', bg: '#2155cd', fg: '#fff', skin: 'Trail Courier' },
-    ];
-    let botsEnabled = true;
-    let walkerStates = []; // [{ marker, path: [[lng,lat]...], segIdx, t, dir, speedMps, meta }]
-    let walkerRaf = null;
-    let lastFrameMs = 0;
-
-    function clearWalkers() {
-      while (walkerStates.length) {
-        const w = walkerStates.pop();
-        w.marker.remove();
-      }
-      if (walkerRaf) {
-        cancelAnimationFrame(walkerRaf);
-        walkerRaf = null;
-      }
-    }
-
-    function offsetLatLng(lng, lat, dxMeters, dyMeters) {
-      const dLat = dyMeters / 111320;
-      const dLng = dxMeters / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
-      return [lng + dLng, lat + dLat];
-    }
-
-    async function fetchStreetLoop(start, end) {
+    async function fetchStreetPath(start, end) {
       try {
         const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${start[0].toFixed(6)},${start[1].toFixed(6)};${end[0].toFixed(6)},${end[1].toFixed(6)}?overview=full&geometries=geojson`;
         const res = await fetch(url);
@@ -698,140 +305,92 @@
       }
     }
 
-    function stepWalkers(nowMs) {
-      if (!botsEnabled || !walkerStates.length) {
-        walkerRaf = null;
-        return;
-      }
-      const dt = lastFrameMs ? Math.min(0.25, (nowMs - lastFrameMs) / 1000) : 0.016;
-      lastFrameMs = nowMs;
+    let bots = [];
+    let rafId = null;
+    let lastMs = 0;
 
-      for (const w of walkerStates) {
-        if (w.path.length < 2) continue;
-        const a = w.path[w.segIdx];
-        const b = w.path[w.segIdx + w.dir];
-        if (!b) {
-          w.dir = -w.dir;
-          continue;
+    function tickBots(nowMs) {
+      const dt = lastMs ? Math.min(0.25, (nowMs - lastMs) / 1000) : 0.016;
+      lastMs = nowMs;
+      for (const b of bots) {
+        if (b.path.length < 2) continue;
+        const p0 = b.path[b.idx];
+        const p1 = b.path[b.idx + b.dir];
+        if (!p1) { b.dir = -b.dir; continue; }
+        const segM = Math.max(1, haversineM(p0, p1));
+        b.t += (b.speed * dt) / segM;
+        while (b.t >= 1) {
+          b.t -= 1;
+          b.idx += b.dir;
+          if (b.idx <= 0) { b.idx = 0; b.dir = 1; break; }
+          if (b.idx >= b.path.length - 1) { b.idx = b.path.length - 1; b.dir = -1; break; }
         }
-        const segM = Math.max(1, haversineM({ lat: a[1], lng: a[0] }, { lat: b[1], lng: b[0] }));
-        w.t += (w.speedMps * dt) / segM;
-        while (w.t >= 1) {
-          w.t -= 1;
-          w.segIdx += w.dir;
-          if (w.segIdx <= 0) { w.segIdx = 0; w.dir = 1; break; }
-          if (w.segIdx >= w.path.length - 1) { w.segIdx = w.path.length - 1; w.dir = -1; break; }
-        }
-        const p0 = w.path[w.segIdx];
-        const p1 = w.path[w.segIdx + w.dir] || p0;
-        const lng = p0[0] + (p1[0] - p0[0]) * w.t;
-        const lat = p0[1] + (p1[1] - p0[1]) * w.t;
-        w.marker.setLngLat([lng, lat]);
+        const a = b.path[b.idx];
+        const c = b.path[b.idx + b.dir] || a;
+        b.marker.setLngLat([a[0] + (c[0] - a[0]) * b.t, a[1] + (c[1] - a[1]) * b.t]);
       }
-
-      walkerRaf = requestAnimationFrame(stepWalkers);
+      rafId = requestAnimationFrame(tickBots);
     }
 
-    async function spawnWalkersAround(centerLng, centerLat) {
-      clearWalkers();
-      if (!botsEnabled) return;
+    async function spawnBots(lng, lat) {
+      bots.forEach((b) => b.marker.remove());
+      bots = [];
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
 
-      const jobs = WALKER_ROSTER.map(async (meta, i) => {
-        const angleA = (i / WALKER_ROSTER.length) * Math.PI * 2 + 0.3;
-        const angleB = angleA + 1.15;
-        const radA = 140 + (i % 3) * 80;
-        const radB = 260 + (i % 2) * 140;
-        const start = offsetLatLng(centerLng, centerLat, Math.cos(angleA) * radA, Math.sin(angleA) * radA);
-        const end = offsetLatLng(centerLng, centerLat, Math.cos(angleB) * radB, Math.sin(angleB) * radB);
-        const streetCoords = (await fetchStreetLoop(start, end)) || [start, end];
+      const created = await Promise.all(BOT_AVATARS.map(async (src, i) => {
+        const a1 = (i / BOT_AVATARS.length) * Math.PI * 2 + 0.35;
+        const a2 = a1 + 1.25;
+        const start = offsetLatLng(lng, lat, Math.cos(a1) * (130 + i * 35), Math.sin(a1) * (130 + i * 35));
+        const end = offsetLatLng(lng, lat, Math.cos(a2) * (240 + i * 40), Math.sin(a2) * (240 + i * 40));
+        const path = (await fetchStreetPath(start, end)) || [start, end];
 
         const el = document.createElement('div');
-        el.className = 'bibo-walker-pin';
-        const dot = document.createElement('div');
-        dot.className = 'bibo-walker-dot';
-        dot.style.background = meta.bg;
-        dot.style.color = meta.fg;
-        dot.textContent = meta.badge;
-        const tag = document.createElement('div');
-        tag.className = 'bibo-walker-tag';
-        tag.textContent = meta.name;
-        el.append(dot, tag);
-        el.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          showToast(`${meta.name} · ${meta.skin} · demo street walker`);
-        });
+        el.className = 'sq-pin';
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = 'Walker';
+        el.appendChild(img);
+        const marker = new maplibregl.Marker({ element: el }).setLngLat(path[0]).addTo(map);
+        return { marker, path, idx: 0, dir: 1, t: Math.random() * 0.4, speed: 1.6 + (i % 3) * 0.6 };
+      }));
 
-        const marker = new maplibregl.Marker({ element: el }).setLngLat(streetCoords[0]).addTo(map);
-        return {
-          marker,
-          path: streetCoords,
-          segIdx: 0,
-          t: Math.random() * 0.4,
-          dir: 1,
-          speedMps: 1.5 + (i % 3) * 0.65,
-          meta,
-        };
-      });
+      bots = created;
+      lastMs = 0;
+      rafId = requestAnimationFrame(tickBots);
+    }
 
-      const created = await Promise.all(jobs);
-      if (!botsEnabled) {
-        created.forEach((w) => w.marker.remove());
-        return;
+    function placeUserPin(lng, lat) {
+      if (!userMarker) {
+        const el = document.createElement('div');
+        el.className = 'sq-pin user';
+        userPinImg = document.createElement('img');
+        userPinImg.src = currentAvatarUrl;
+        userPinImg.alt = 'You';
+        el.appendChild(userPinImg);
+        userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+      } else {
+        userMarker.setLngLat([lng, lat]);
       }
-      walkerStates = created;
-      lastFrameMs = 0;
-      walkerRaf = requestAnimationFrame(stepWalkers);
     }
 
-    const btnBots = document.getElementById('btn-bots');
-    if (btnBots) {
-      btnBots.addEventListener('click', () => {
-        botsEnabled = !botsEnabled;
-        btnBots.textContent = botsEnabled ? 'BOTS: ON' : 'BOTS: OFF';
-        btnBots.className = botsEnabled ? 'btn pine' : 'btn';
-        if (botsEnabled) {
-          const c = map.getCenter();
-          spawnWalkersAround(c.lng, c.lat);
-          showToast('Spawned 5 demo Bibos on nearby streets.');
-        } else {
-          clearWalkers();
-          showToast('Demo walkers hidden.');
-        }
-      });
-    }
-
-    // Re-spawn demo walkers whenever jumping to a preset city
-    document.querySelectorAll('[data-fly]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!botsEnabled) return;
-        const [lng, lat] = btn.dataset.fly.split(',').map(Number);
-        spawnWalkersAround(lng, lat);
-      });
-    });
-
-    // Spawn initial demo walkers in Tokyo or around GPS when user locates
     map.once('load', () => {
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             const { longitude: lng, latitude: lat } = pos.coords;
-            if (!userMarker) {
-              const el = document.createElement('div');
-              el.className = 'bibo-user-pin';
-              const img = document.createElement('img');
-              img.src = './assets/art/bibo-app-icon.jpg';
-              img.alt = 'You';
-              el.appendChild(img);
-              userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
-            }
-            map.flyTo({ center: [lng, lat], zoom: 15, speed: 1.5 });
-            spawnWalkersAround(lng, lat);
+            placeUserPin(lng, lat);
+            map.flyTo({ center: [lng, lat], zoom: 15.5, speed: 1.6 });
+            spawnBots(lng, lat);
           },
-          () => spawnWalkersAround(139.7671, 35.6812),
-          { enableHighAccuracy: false, timeout: 6000 }
+          () => {
+            placeUserPin(139.7671, 35.6812);
+            spawnBots(139.7671, 35.6812);
+          },
+          { enableHighAccuracy: true, timeout: 7000 }
         );
       } else {
-        spawnWalkersAround(139.7671, 35.6812);
+        placeUserPin(139.7671, 35.6812);
+        spawnBots(139.7671, 35.6812);
       }
     });
   </script>
