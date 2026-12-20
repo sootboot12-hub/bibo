@@ -2153,6 +2153,21 @@ body.xr-active #yolo-canvas {
   font-size: 10.5px;
 }
 
+#btn-install-pwa.art-pack-link.install-link {
+  min-width: 148px;
+  padding: 12px 22px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+#btn-install-pwa.art-pack-link.install-link:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
 /* ==========================================================================
    GOLDEN BEACON MUTUAL CONSENT CARD & SAFETY SHEET
    ========================================================================== */
