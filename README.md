@@ -18,10 +18,10 @@
 <p>
   <a href="https://bibo.run/?chapter=2"><strong>Play Harbor Mist Now</strong></a> ·
   <a href="https://bibo.run/games/"><strong>Bibo Arcade</strong></a> ·
-  <a href="#architecture-at-a-glance"><strong>How It Works</strong></a> ·
+  <a href="#build-your-own-ar-game-sdk"><strong>AR SDK</strong></a> ·
   <a href="#real-benchmarks-rustwasm-vs-javascript"><strong>Benchmarks</strong></a> ·
   <a href="#build-an-ar-trail-with-ai-mcp"><strong>MCP Quickstart</strong></a> ·
-  <a href="#list-your-game-in-bibo-arcade"><strong>List Your Game</strong></a>
+  <a href="CONTRIBUTING.md"><strong>Contribute</strong></a>
 </p>
 
 <br />
@@ -118,6 +118,23 @@ flowchart LR
 
 ---
 
+## Build Your Own AR Game (SDK)
+
+Want to use Bibo's **17.3 KB Rust/Wasm 6DoF VIO** (works on iOS Safari without WebXR!) in your own browser AR game? Import [`sdk/bibo.js`](sdk/bibo.js) — zero build step:
+
+```js
+import { createBiboAR } from 'https://bibo.run/sdk/bibo.js';
+
+const ar = await createBiboAR({ vio: 'wasm' });
+const orb = ar.spawnOrb({ ahead: 3, y: 1.2, onTap: () => orb.remove() });
+ar.onStep(({ steps }) => console.log('Real steps walked:', steps));
+```
+
+- **Try the live 35-line starter:** [**ORB POP AR (`examples/hello-ar/`)**](https://bibo.run/examples/hello-ar/) · [Source](examples/hello-ar/index.html)
+- **Contribute or ship to Bibo Arcade:** See [**CONTRIBUTING.md**](CONTRIBUTING.md) (PRs to `games/catalog.json` are automatically validated by CI).
+
+---
+
 ## Build an AR Trail with AI (MCP)
 
 Requires **Node.js 22.7+**. Register the local [Model Context Protocol server](mcp/README.md) in 4 lines:
@@ -155,6 +172,9 @@ Built a Bibo trail or your own playable HTTPS browser game? [**Bibo Arcade**](ht
 Zero build step for JS/CSS/HTML — serve the directory over HTTPS (or `localhost`), or run the tests & Rust/Wasm benchmark directly:
 
 ```sh
+# Run SDK & Arcade catalog validation
+node tests/sdk.mjs
+
 # Run MCP integration tests
 npm test --prefix mcp
 
@@ -169,6 +189,7 @@ sh wasm/build.sh
 
 | What you want to see | File(s) |
 | --- | --- |
+| Zero-build 6DoF WebAR Developer SDK & starter | [sdk/bibo.js](sdk/bibo.js) · [examples/hello-ar/index.html](examples/hello-ar/index.html) · [CONTRIBUTING.md](CONTRIBUTING.md) |
 | 17.3 KB `#![no_std]` Rust/Wasm VIO engine | [wasm/klt.rs](wasm/klt.rs) · [wasm/build.sh](wasm/build.sh) · [wasm/README.md](wasm/README.md) |
 | Gyro-guided ground-plane VIO & Wasm bridge | [js/visual-slam.js](js/visual-slam.js) · [tests/tracking.mjs](tests/tracking.mjs) |
 | In-browser YOLOv10n & YOLOv8n-Pose worker | [js/yolo-worker.js](js/yolo-worker.js) · [js/yolo-detector.js](js/yolo-detector.js) |
