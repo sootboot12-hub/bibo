@@ -120,13 +120,28 @@ async function loadSpriteSet(relativeUrl) {
   };
 }
 
+async function loadHitSpriteSet(relativeUrl) {
+  const url = new URL(relativeUrl, import.meta.url).href;
+  const img = await loadImage(url);
+  return [
+    extractChromaKeyFrame(img, 0, 0), // Top-Left: bonk impact (cap pops off!)
+    extractChromaKeyFrame(img, 1, 0), // Top-Right: stagger recoil backward
+    extractChromaKeyFrame(img, 0, 1), // Bottom-Left: spiral dizzy sway
+    extractChromaKeyFrame(img, 1, 1), // Bottom-Right: grumpy fist-shake recovery
+  ];
+}
+
 /**
- * Load both Vermilion Bibo and Cobalt Partner Bibo 2D sprite frame sets.
+ * Load Vermilion Bibo, Cobalt Partner Bibo, and Bibo's 4-frame Nano Banana hit reaction sprites.
  */
 export async function loadBiboSpriteSets() {
-  const [bibo, partner] = await Promise.all([
+  const [bibo, partner, hit] = await Promise.all([
     loadSpriteSet('../assets/art/bibo-sprites.jpg'),
     loadSpriteSet('../assets/art/bibo-partner-sprites.jpg'),
+    loadHitSpriteSet('../assets/art/bibo-hit-sprites.jpg').catch(() => null),
   ]);
-  return { bibo, partner };
+  if (hit) {
+    bibo.hit = hit;
+  }
+  return { bibo, partner, hit };
 }

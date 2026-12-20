@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { haversineDistance, latLngToLocalENU, offsetLatLng } from './geo.js?v=48';
-import { loadBiboSpriteSets } from './bibo-sprites.js?v=25';
+import { loadBiboSpriteSets } from './bibo-sprites.js?v=26';
 import { loadSkyCreatureSprites } from './sky-creatures.js?v=3';
 import { createHandInkedPropTextures } from './bibo-props-2d.js?v=29';
 import {
@@ -874,6 +874,7 @@ export class ARRenderer {
         walk: [b.walkA, b.walkB],
         idle: [b.wait],
         cheer: [b.cheer],
+        hit: b.hit || null,
         ...b,
       };
       ud.spriteMesh.material.color.set('#ffffff');
@@ -1840,8 +1841,8 @@ export class ARRenderer {
         c.ringMesh.scale.setScalar(1.06 + 0.14 * Math.sin(elapsed * 14));
 
         if (d3 <= 0.78) {
-          // Creature bonked Bibo!
-          this.buddyBonkTimer = 1.05;
+          // Creature bonked Bibo! Play full 4-frame Nano Banana hit sequence.
+          this.buddyBonkTimer = 1.25;
           this.spawnCreaturePopBurst(bx, 1.35, bz);
           if (typeof this.onBiboBonked === 'function') {
             const bWorld = new THREE.Vector3();
@@ -2900,10 +2901,47 @@ export class ARRenderer {
 
       // Lively subtle hat animation (Propeller Beanie wiggles fast, Straw Hat sways, Crown bobs!)
       if (this.buddyBonkTimer > 0) {
+        const BONK_DUR = 1.25;
         this.buddyBonkTimer = Math.max(0, this.buddyBonkTimer - dt);
-        const t = this.buddyBonkTimer / 1.05;
-        spritePivot.rotation.z = Math.sin(elapsed * 34) * 0.3 * t;
-        spritePivot.scale.set(flipX * (1 + 0.14 * t), 1 - 0.14 * t, 1);
+        const u = 1 - this.buddyBonkTimer / BONK_DUR; // 0 -> 1 across the 4-frame hit sequence
+        const hitFrames = spriteFrames.hit;
+        if (Array.isArray(hitFrames) && hitFrames.length === 4) {
+          if (u < 0.22) {
+            // Stage 1: Bonk Impact (squashed shock, cap pops off!)
+            tex = hitFrames[0];
+            const k = 1 - u / 0.22;
+            spritePivot.position.y = hopLift;
+            spritePivot.rotation.z = Math.sin(elapsed * 42) * 0.12 * k;
+            spritePivot.scale.set(1 + 0.16 * k, 1 - 0.16 * k, 1);
+          } else if (u < 0.46) {
+            // Stage 2: Stagger Recoil (stumbles backward off-balance!)
+            tex = hitFrames[1];
+            const k = (u - 0.22) / 0.24;
+            const arc = Math.sin(k * Math.PI);
+            spritePivot.position.y = arc * 0.14 + hopLift;
+            spritePivot.rotation.z = -0.14 * arc;
+            spritePivot.scale.set(1 - 0.05 * arc, 1 + 0.06 * arc, 1);
+          } else if (u < 0.76) {
+            // Stage 3: Dizzy Sway (spiral eyes + stars circling cap!)
+            tex = hitFrames[2];
+            const sway = Math.sin(elapsed * 13);
+            spritePivot.position.y = Math.abs(sway) * 0.03 + hopLift;
+            spritePivot.rotation.z = sway * 0.12;
+            spritePivot.scale.set(1 + sway * 0.03, 1 - Math.abs(sway) * 0.03, 1);
+          } else {
+            // Stage 4: Grumpy Recovery (plants boots & shakes fist at the sky!)
+            tex = hitFrames[3];
+            const k = (u - 0.76) / 0.24;
+            const shake = Math.abs(Math.sin(k * Math.PI * 2));
+            spritePivot.position.y = shake * 0.06 + hopLift;
+            spritePivot.rotation.z = Math.sin(elapsed * 22) * 0.05;
+            spritePivot.scale.set(1 + shake * 0.04, 1 - shake * 0.03, 1);
+          }
+        } else {
+          const t = this.buddyBonkTimer / BONK_DUR;
+          spritePivot.rotation.z = Math.sin(elapsed * 34) * 0.3 * t;
+          spritePivot.scale.set(flipX * (1 + 0.14 * t), 1 - 0.14 * t, 1);
+        }
       }
 
       const hat = this.buddy.userData.hatOverlay;

@@ -21,7 +21,7 @@ import {
   SOLO_CHAPTERS,
 } from './geo.js?v=57';
 import { SensorController } from './sensors.js?v=71';
-import { ARRenderer } from './ar-renderer.js?v=71';
+import { ARRenderer } from './ar-renderer.js?v=72';
 import { OpticalFlowStabilizer } from './optical-flow.js?v=22';
 import { GroundPlaneVIO } from './visual-slam.js?v=5';
 import { createFrameProfiler } from './frame-profile.js?v=1';
