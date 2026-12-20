@@ -533,17 +533,38 @@
     (function () {
       const params = new URLSearchParams(window.location.search);
       const bypassMap = params.has('chapter') || params.has('trail') || params.get('play') === '1' || window.location.hash.includes('trail=');
+      let deferredMapInstall = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        deferredMapInstall = e;
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredMapInstall = null;
+      });
       if (bypassMap) return;
       const overlay = document.getElementById('map-home-overlay');
       const frame = document.getElementById('map-home-frame');
       if (!overlay || !frame) return;
       frame.src = './map.html?embed=1';
       overlay.style.display = 'block';
-      window.addEventListener('message', (e) => {
+      window.addEventListener('message', async (e) => {
         if (e.origin !== window.location.origin) return;
         if (e.data && e.data.type === 'bibo-enter-ar') {
           overlay.style.display = 'none';
           frame.src = 'about:blank';
+        } else if (e.data && e.data.type === 'bibo-install-app') {
+          if (deferredMapInstall) {
+            const evt = deferredMapInstall;
+            deferredMapInstall = null;
+            evt.prompt();
+            try {
+              const choice = await evt.userChoice;
+              frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: choice?.outcome || 'dismissed' }, window.location.origin);
+            } catch {
+              frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: 'dismissed' }, window.location.origin);
+            }
+          } else {
+            frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: 'unavailable' }, window.location.origin);
+          }
         }
       });
     })();

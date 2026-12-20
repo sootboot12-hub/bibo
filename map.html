@@ -121,12 +121,42 @@
       text-align: center;
     }
 
-    /* Minimal AR button */
-    .ar-btn {
+    /* Right-side action dock (Install App + AR) */
+    .action-dock {
       position: fixed;
       right: max(14px, env(safe-area-inset-right));
       bottom: max(18px, env(safe-area-inset-bottom));
       z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+    .install-app-btn {
+      min-width: 148px;
+      padding: 12px 18px;
+      background: #1f6e43;
+      color: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .install-app-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .install-app-btn.hidden {
+      display: none;
+    }
+
+    /* Minimal AR button */
+    .ar-btn {
       padding: 12px 16px;
       background: var(--blaze);
       color: #fff;
@@ -182,7 +212,10 @@
     <input id="avatar-input" type="file" accept="image/*" hidden />
   </div>
 
-  <a id="ar-btn" class="ar-btn" href="./index.html?play=1" target="_top">AR →</a>
+  <div class="action-dock">
+    <button id="install-app-btn" class="install-app-btn" type="button" aria-label="Install bibo.run app">＋ INSTALL APP</button>
+    <a id="ar-btn" class="ar-btn" href="./index.html?play=1" target="_top">AR →</a>
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
@@ -216,6 +249,63 @@
       arBtn.addEventListener('click', (e) => {
         e.preventDefault();
         window.parent.postMessage({ type: 'bibo-enter-ar' }, location.origin);
+      });
+    }
+
+    // Install App button (works standalone or via parent index.html iframe bridge)
+    const installAppBtn = document.getElementById('install-app-btn');
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    let deferredInstallPrompt = null;
+
+    if (installAppBtn) {
+      if (isStandalone) {
+        installAppBtn.classList.add('hidden');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (!isStandalone) installAppBtn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        installAppBtn.classList.add('hidden');
+        showToast('Installed!');
+      });
+
+      window.addEventListener('message', (e) => {
+        if (e.origin !== location.origin) return;
+        if (e.data?.type === 'bibo-install-result') {
+          if (e.data.outcome === 'accepted') {
+            installAppBtn.classList.add('hidden');
+            showToast('Installed!');
+          } else if (e.data.outcome === 'unavailable') {
+            showToast(isIOS ? 'Tap Share → Add to Home Screen' : 'Browser menu → Install app');
+          }
+        }
+      });
+
+      installAppBtn.addEventListener('click', async () => {
+        if (isEmbedded) {
+          window.parent.postMessage({ type: 'bibo-install-app' }, location.origin);
+          return;
+        }
+        if (deferredInstallPrompt) {
+          const promptEvt = deferredInstallPrompt;
+          deferredInstallPrompt = null;
+          promptEvt.prompt();
+          try {
+            const { outcome } = await promptEvt.userChoice;
+            if (outcome === 'accepted') {
+              installAppBtn.classList.add('hidden');
+              showToast('Installed!');
+            }
+          } catch {}
+          return;
+        }
+        showToast(isIOS ? 'Tap Share → Add to Home Screen' : 'Browser menu → Install app');
       });
     }
 
