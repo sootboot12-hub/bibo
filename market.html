@@ -515,6 +515,164 @@
       text-underline-offset: 3px;
     }
     .site-footer a:hover { color: var(--blaze); }
+
+    /* Solana Direct Skin Purchase Card */
+    .solana-card {
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      background: #141914;
+      color: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      box-shadow: 0 5px 0 var(--gold);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .solana-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .solana-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .solana-badge {
+      padding: 2px 7px;
+      background: linear-gradient(135deg, #9945ff 0%, #14f195 100%);
+      color: #141914;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .solana-sub {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: rgba(244, 238, 226, 0.78);
+      line-height: 1.4;
+    }
+    .solana-sub a {
+      color: var(--gold);
+      text-decoration: underline;
+    }
+    .solana-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .solana-addr {
+      flex: 1 1 240px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(244, 238, 226, 0.28);
+      border-radius: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #14f195;
+      word-break: break-all;
+      user-select: all;
+    }
+    .solana-btn {
+      padding: 8px 12px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      box-shadow: 0 3px 0 #000;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .solana-btn.ghost {
+      background: rgba(244, 238, 226, 0.12);
+      color: var(--paper);
+      border-color: rgba(244, 238, 226, 0.35);
+    }
+    .solana-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #000;
+    }
+
+    .action-btn.sol {
+      background: linear-gradient(135deg, #9945ff 0%, #14f195 100%);
+      color: #141914;
+      border-color: var(--ink);
+    }
+    .sol-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(20, 25, 20, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .sol-modal-backdrop.open { display: flex; }
+    .sol-modal {
+      width: 100%;
+      max-width: 440px;
+      background: #141914;
+      color: var(--paper);
+      border: 3px solid var(--gold);
+      border-radius: 18px;
+      box-shadow: 0 8px 0 #000;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sol-modal h2 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .sol-modal-close {
+      background: rgba(244, 238, 226, 0.14);
+      color: var(--paper);
+      border: 2px solid rgba(244, 238, 226, 0.35);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sol-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 2px solid rgba(244, 238, 226, 0.35);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--paper);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .sol-input::placeholder { color: rgba(244, 238, 226, 0.45); }
+    .sol-status {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.4;
+      min-height: 18px;
+    }
+    .sol-status.ok { color: #14f195; }
+    .sol-status.err { color: #ff857a; }
+    .sol-status.info { color: var(--gold); }
   </style>
 </head>
 <body>
@@ -562,6 +720,19 @@
       </div>
     </section>
 
+    <section class="solana-card" aria-label="Buy skins with Solana">
+      <div class="solana-head">
+        <span class="solana-title"><span class="solana-badge">SOLANA</span> Buy Skins with SOL</span>
+        <span style="font-family:var(--font-mono);font-size:10px;font-weight:700;color:var(--gold);letter-spacing:0.06em;">OFFICIAL WALLET</span>
+      </div>
+      <p class="solana-sub">Want to unlock skins using Solana? Send SOL to the wallet below and email your transaction signature + skin name to <a href="mailto:hello@bibo.run">hello@bibo.run</a>.</p>
+      <div class="solana-row">
+        <code id="sol-wallet-addr" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
+        <button id="copy-sol-wallet" class="solana-btn" type="button">COPY</button>
+        <a class="solana-btn ghost" href="https://solscan.io/account/4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3" target="_blank" rel="noopener noreferrer">SOLSCAN ↗</a>
+      </div>
+    </section>
+
     <div id="filter-row" class="filter-row" role="tablist" aria-label="Marketplace categories"></div>
     <main id="market-grid" class="grid"></main>
 
@@ -572,6 +743,33 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></svg>
       </a>
     </footer>
+  </div>
+
+  <div id="sol-modal" class="sol-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sol-modal-title">
+    <div class="sol-modal">
+      <div class="solana-head">
+        <span class="solana-badge">SOLANA CHECKOUT</span>
+        <button id="sol-modal-close" class="sol-modal-close" type="button">✕</button>
+      </div>
+      <div>
+        <h2 id="sol-modal-title">Unlock Skin</h2>
+        <p id="sol-modal-desc" class="solana-sub" style="margin-top:4px;"></p>
+      </div>
+      <div>
+        <div class="solana-sub" style="margin-bottom:4px;">1. Send exact SOL to the official wallet:</div>
+        <div class="solana-row">
+          <code id="sol-modal-wallet" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
+          <button id="sol-modal-copy" class="solana-btn" type="button">COPY</button>
+        </div>
+        <a id="sol-pay-link" class="solana-btn ghost" style="display:inline-flex;margin-top:8px;" href="#">OPEN IN WALLET (SOLANA PAY) ↗</a>
+      </div>
+      <div>
+        <div class="solana-sub" style="margin-bottom:4px;">2. Paste your confirmed Solana tx signature:</div>
+        <input id="sol-tx-input" class="sol-input" type="text" placeholder="e.g. 5xK9...base58 signature" autocomplete="off" spellcheck="false" />
+      </div>
+      <div id="sol-status" class="sol-status info">Verified server-side via Supabase + Solana RPC.</div>
+      <button id="sol-verify-btn" class="solana-btn" style="width:100%;padding:11px;font-size:12px;" type="button">VERIFY ON SOLANA &amp; UNLOCK</button>
+    </div>
   </div>
 
   <div id="mini-preview-dock" class="mini-preview-dock" role="button" aria-label="Scroll to top Fitting Room">
@@ -595,9 +793,10 @@
       getItemById,
       getNanoBananaSprite,
       getProgressForItem,
+      grantVerifiedSolItem,
       loadMarketArtwork,
       loadProfile,
-    } from './js/wardrobe.js?v=49';
+    } from './js/wardrobe.js?v=50';
     import {
       playBreadcrumbChime,
       playMascotBoop,
@@ -867,7 +1066,7 @@
         desc.textContent = item.desc;
         body.append(title, desc);
 
-        if (item.reqType !== 'free' && !claimed) {
+        if (item.reqType !== 'free' && item.reqType !== 'sol' && !claimed) {
           const progWrap = document.createElement('div');
           progWrap.className = 'prog-wrap';
           progWrap.innerHTML = `
@@ -924,6 +1123,13 @@
             renderHeaderStats();
             renderGrid();
             showToast(`Claimed ${item.name}! Bibo is wearing it now!`);
+          });
+        } else if (item.reqType === 'sol') {
+          btn.className = 'action-btn sol';
+          btn.textContent = `◎ BUY — ${item.solPrice ?? item.reqAmount} SOL`;
+          btn.addEventListener('click', () => {
+            unlockAudio();
+            openSolCheckout(item);
           });
         } else if (item.reqType === 'shares') {
           btn.className = 'action-btn claim';
@@ -1073,6 +1279,137 @@
             message: `Fitting Room Tickle ×${fittingBoops}! Bibo added your boops to Market stats!`,
             playSound: false,
           });
+        }
+      });
+    }
+
+    const SOL_RECIPIENT_WALLET = '4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3';
+    const SOL_VERIFY_ENDPOINT = 'https://pqrrgnvjocofeazswerw.supabase.co/functions/v1/verify-solana-tx';
+
+    const copySolBtn = document.getElementById('copy-sol-wallet');
+    const solWalletEl = document.getElementById('sol-wallet-addr');
+    const solModal = document.getElementById('sol-modal');
+    const solModalClose = document.getElementById('sol-modal-close');
+    const solModalTitle = document.getElementById('sol-modal-title');
+    const solModalDesc = document.getElementById('sol-modal-desc');
+    const solModalCopy = document.getElementById('sol-modal-copy');
+    const solPayLink = document.getElementById('sol-pay-link');
+    const solTxInput = document.getElementById('sol-tx-input');
+    const solStatus = document.getElementById('sol-status');
+    const solVerifyBtn = document.getElementById('sol-verify-btn');
+    let activeSolItem = null;
+
+    async function copyWalletAddress(btnEl) {
+      let copied = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(SOL_RECIPIENT_WALLET);
+          copied = true;
+        } catch {}
+      }
+      if (!copied) {
+        const ta = document.createElement('textarea');
+        ta.value = SOL_RECIPIENT_WALLET;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {}
+        document.body.removeChild(ta);
+      }
+      playBreadcrumbChime();
+      if (btnEl) {
+        btnEl.textContent = copied ? 'COPIED!' : 'SELECT & COPY';
+        setTimeout(() => { btnEl.textContent = 'COPY'; }, 2200);
+      }
+      showToast(copied ? 'Solana wallet copied!' : 'Could not auto-copy — select the address manually.');
+    }
+
+    function openSolCheckout(item) {
+      activeSolItem = item;
+      const amount = item.solPrice ?? item.reqAmount;
+      solModalTitle.textContent = `${item.name} — ${amount} SOL`;
+      solModalDesc.textContent = `Pay ${amount} SOL on Solana mainnet, then paste the transaction signature below to verify via Supabase and unlock instantly.`;
+      solPayLink.href = `solana:${SOL_RECIPIENT_WALLET}?amount=${encodeURIComponent(amount)}&label=${encodeURIComponent('bibo.run')}&message=${encodeURIComponent(item.id)}`;
+      solTxInput.value = '';
+      solStatus.className = 'sol-status info';
+      solStatus.textContent = 'Verified server-side via Supabase + Solana RPC.';
+      solVerifyBtn.disabled = false;
+      solVerifyBtn.textContent = 'VERIFY ON SOLANA & UNLOCK';
+      solModal.classList.add('open');
+      setTimeout(() => solTxInput.focus(), 60);
+    }
+
+    function closeSolCheckout() {
+      solModal.classList.remove('open');
+      activeSolItem = null;
+    }
+
+    if (copySolBtn && solWalletEl) {
+      copySolBtn.addEventListener('click', () => {
+        unlockAudio();
+        copyWalletAddress(copySolBtn);
+      });
+    }
+    if (solModalCopy) {
+      solModalCopy.addEventListener('click', () => {
+        unlockAudio();
+        copyWalletAddress(solModalCopy);
+      });
+    }
+    if (solModalClose) {
+      solModalClose.addEventListener('click', closeSolCheckout);
+    }
+    if (solModal) {
+      solModal.addEventListener('click', (e) => {
+        if (e.target === solModal) closeSolCheckout();
+      });
+    }
+    if (solVerifyBtn) {
+      solVerifyBtn.addEventListener('click', async () => {
+        if (!activeSolItem) return;
+        const txSignature = solTxInput.value.trim();
+        if (!/^[1-9A-HJ-NP-Za-km-z]{64,96}$/.test(txSignature)) {
+          solStatus.className = 'sol-status err';
+          solStatus.textContent = 'Paste a valid base58 Solana transaction signature (64–96 chars).';
+          return;
+        }
+        solVerifyBtn.disabled = true;
+        solVerifyBtn.textContent = 'VERIFYING...';
+        solStatus.className = 'sol-status info';
+        solStatus.textContent = 'Checking Solana mainnet confirmation via Supabase...';
+        try {
+          const res = await fetch(SOL_VERIFY_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ txSignature, itemId: activeSolItem.id }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || `Verification failed (HTTP ${res.status}).`);
+          }
+          const grant = grantVerifiedSolItem(activeSolItem.id, txSignature);
+          profile = grant.profile;
+          if (!grant.ok) {
+            throw new Error('Verified on-chain, but could not save to browser storage.');
+          }
+          playVictoryFanfare();
+          burstConfetti(window.innerWidth / 2, window.innerHeight / 2);
+          previewOverride = null;
+          miniLbl.textContent = 'LIVE BIBO ↑';
+          renderHeaderStats();
+          renderGrid();
+          solStatus.className = 'sol-status ok';
+          solStatus.textContent = `Verified! Unlocked & equipped ${activeSolItem.name}.`;
+          showToast(`Solana tx verified! Unlocked ${activeSolItem.name}!`);
+          setTimeout(closeSolCheckout, 1200);
+        } catch (err) {
+          solStatus.className = 'sol-status err';
+          solStatus.textContent = err && err.message ? err.message : 'Verification failed. Retry in a moment.';
+          solVerifyBtn.disabled = false;
+          solVerifyBtn.textContent = 'VERIFY ON SOLANA & UNLOCK';
         }
       });
     }

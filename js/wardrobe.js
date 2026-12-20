@@ -79,6 +79,42 @@ export const CATALOG = [
     bodyHex: '#242924',
     accentHex: '#ff4d1a',
   },
+  {
+    id: 'skin-sunburst-explorer',
+    slot: 'skin',
+    name: 'Sunburst Nomad',
+    desc: 'SOL Edition: mint-jade explorer poncho, brass goggles & 8-frame animated walk/wave/cheer!',
+    reqType: 'sol',
+    reqAmount: 0.15,
+    solPrice: 0.15,
+    tint: '#ffffff',
+    bodyHex: '#14f195',
+    accentHex: '#9945ff',
+  },
+  {
+    id: 'skin-celestial-astro',
+    slot: 'skin',
+    name: 'Starlight Cosmonaut',
+    desc: 'SOL Edition: retro ivory spacesuit, bubble helmet, solar-wing jetpack & 8-frame animations!',
+    reqType: 'sol',
+    reqAmount: 0.25,
+    solPrice: 0.25,
+    tint: '#ffffff',
+    bodyHex: '#8e5bff',
+    accentHex: '#2ad99a',
+  },
+  {
+    id: 'skin-prism-samurai',
+    slot: 'skin',
+    name: 'Prism Shogun',
+    desc: 'SOL Edition: crescent kabuto armor, jade-violet lacquer plates & 8-frame animated moves!',
+    reqType: 'sol',
+    reqAmount: 0.35,
+    solPrice: 0.35,
+    tint: '#ffffff',
+    bodyHex: '#9945ff',
+    accentHex: '#f4b400',
+  },
 
   // ===================== HATS (Animated Top-of-Head Accessories) =====================
   {
@@ -439,6 +475,16 @@ export function getProgressForItem(profile, item) {
   if (!item || item.reqType === 'free') {
     return { current: 1, target: 1, met: true, pct: 100, label: 'FREE' };
   }
+  if (item.reqType === 'sol') {
+    const owned = profile.claimed.includes(item.id);
+    return {
+      current: owned ? 1 : 0,
+      target: 1,
+      met: owned,
+      pct: owned ? 100 : 0,
+      label: `${item.solPrice ?? item.reqAmount} SOL`,
+    };
+  }
   const unitMap = {
     steps: 'STEPS',
     orbs: 'ORBS',
@@ -496,6 +542,29 @@ export function claimItem(itemId) {
   return { ok: true, saved: true, profile };
 }
 
+export function grantVerifiedSolItem(itemId, txSignature) {
+  const profile = loadProfile();
+  const item = getItemById(itemId);
+  if (!item || item.reqType !== 'sol') {
+    return { ok: false, saved: false, error: 'not-sol-item', profile };
+  }
+  if (!profile.claimed.includes(itemId)) {
+    profile.claimed.push(itemId);
+  }
+  if (!profile.solReceipts || typeof profile.solReceipts !== 'object') {
+    profile.solReceipts = {};
+  }
+  if (txSignature) {
+    profile.solReceipts[itemId] = String(txSignature).trim();
+  }
+  profile.equipped[item.slot] = itemId;
+  const saved = saveProfile(profile);
+  if (!saved) {
+    return { ok: false, saved: false, error: 'storage', profile: loadProfile() };
+  }
+  return { ok: true, saved: true, profile };
+}
+
 export function equipItem(itemId) {
   const profile = loadProfile();
   const item = getItemById(itemId);
@@ -534,6 +603,9 @@ const ANIMATED_SHEETS = {
   'skin-gold': { url: './assets/market/skin-gold-sprites.jpg?v=33', key: 'magenta', cols: 2, rows: 2 },
   'skin-sakura': { url: './assets/market/skin-sakura-sprites.jpg?v=33', key: 'magenta', cols: 2, rows: 2 },
   'skin-manga': { url: './assets/market/skin-manga-sprites.jpg?v=33', key: 'magenta', cols: 2, rows: 2 },
+  'skin-sunburst-explorer': { url: './assets/market/skin-sunburst-explorer-sprites.jpg?v=50', key: 'magenta', cols: 4, rows: 2 },
+  'skin-celestial-astro': { url: './assets/market/skin-celestial-astro-sprites.jpg?v=50', key: 'magenta', cols: 4, rows: 2 },
+  'skin-prism-samurai': { url: './assets/market/skin-prism-samurai-sprites.jpg?v=50', key: 'magenta', cols: 4, rows: 2 },
 };
 
 const ITEM_SHEET_MAP = {

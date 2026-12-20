@@ -12,6 +12,13 @@ The `bibo.run` client calls `POST /functions/v1/golden-beacon-match` automatical
    ```bash
    supabase functions deploy golden-beacon-match
    ```
+5. **Enable Solana Skin Purchase Validation**:
+   - Paste and run `supabase/migrations/003_solana_skin_purchases.sql` in the Supabase SQL Editor (creates `public.bibo_sol_purchases` with unique `tx_signature` primary key and service-role-only writes).
+   - Deploy the validator function:
+     ```bash
+     supabase functions deploy verify-solana-tx
+     ```
+   - Optional secrets: `SOLANA_RECIPIENT_WALLET` (defaults to `4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3`) and `SOLANA_RPC_URL` (defaults to `https://api.mainnet-beta.solana.com`; use a dedicated RPC like Helius/QuickNode in production for higher rate limits).
 
 Once deployed:
 - Zero player location coordinates ever touch the global Realtime lobby.
