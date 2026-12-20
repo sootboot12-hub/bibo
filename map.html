@@ -508,21 +508,13 @@
 <body>
   <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
 
-  <!-- Top HUD -->
+  <!-- Top HUD: single compact button (no duplicate tab buttons) -->
   <div class="top-bar">
     <div class="top-group">
-      <button id="btn-open-friends" class="hud-btn" type="button" data-tab="friends">
+      <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
         <span id="online-dot" class="online-dot off"></span>
         <span id="online-count">1 ONLINE</span>
-      </button>
-      <button id="btn-open-requests" class="hud-btn" type="button" data-tab="requests">
-        REQ <span id="badge-req" class="badge hidden">0</span>
-      </button>
-      <button id="btn-open-chat" class="hud-btn" type="button" data-tab="chat">
-        CHAT <span id="badge-chat" class="badge hidden">0</span>
-      </button>
-      <button id="btn-open-spam" class="hud-btn" type="button" data-tab="spam">
-        SPAM <span id="badge-spam" class="badge hidden">0</span>
+        <span id="badge-total" class="badge hidden">0</span>
       </button>
     </div>
   </div>
@@ -1169,11 +1161,10 @@
       const reqCount = Object.keys(social.incoming).length;
       const chatCount = Object.values(social.unreadChat).reduce((a, b) => a + b, 0);
       const spamCount = Object.values(social.unreadSpam).reduce((a, b) => a + b, 0);
-      setBadge('badge-req', reqCount);
+      const total = reqCount + chatCount + spamCount;
+      setBadge('badge-total', total);
       setBadge('tab-badge-req', reqCount);
-      setBadge('badge-chat', chatCount);
       setBadge('tab-badge-chat', chatCount);
-      setBadge('badge-spam', spamCount);
       setBadge('tab-badge-spam', spamCount);
     }
 
@@ -1283,15 +1274,20 @@
       openPanel(tab);
     }
 
-    document.querySelectorAll('[data-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
-        if (panelOpen && activeTab === tab && btn.classList.contains('hud-btn')) {
-          closePanel();
-          return;
-        }
+    const openSocialBtn = document.getElementById('btn-open-social');
+    openSocialBtn.addEventListener('click', () => {
+      if (panelOpen) {
+        closePanel();
+      } else {
         activeChatPeerId = null;
-        openPanel(tab);
+        openPanel(activeTab);
+      }
+    });
+
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeChatPeerId = null;
+        openPanel(btn.dataset.tab);
       });
     });
     document.getElementById('btn-close-panel').addEventListener('click', closePanel);
@@ -1369,7 +1365,7 @@
 
     function renderPanel() {
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
-      document.querySelectorAll('.hud-btn[data-tab]').forEach((b) => b.classList.toggle('active', panelOpen && b.dataset.tab === activeTab));
+      openSocialBtn.classList.toggle('active', panelOpen);
       panelBody.replaceChildren();
       chatForm.classList.add('hidden');
 
