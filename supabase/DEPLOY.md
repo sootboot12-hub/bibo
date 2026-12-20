@@ -23,6 +23,9 @@ The `bibo.run` client calls `POST /functions/v1/golden-beacon-match` automatical
    - Paste and run `supabase/migrations/004_web_push_subscriptions.sql` in the Supabase SQL Editor (creates `public.bibo_push_subs`).
    - Set Edge Function secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (e.g. `mailto:hello@bibo.run`), and `PUSH_ADMIN_SECRET`.
    - Deploy `supabase functions deploy push-notify`.
+7. **Enable Multiplayer Map & Facebook-style Anti-Bot / Anti-Spam Defenses**:
+   - Paste and run `supabase/migrations/006_map_multiplayer.sql` in the Supabase SQL Editor (creates `map_players`, `map_friendships`, `map_messages`).
+   - Paste and run `supabase/migrations/007_map_anti_spam.sql` in the Supabase SQL Editor (adds `trust_score`, `spam_strikes`, `restricted_until`, `shadow_muted`, `map_reports`, `map_spam_events`, heuristic spam scoring, sliding-window rate limits, copy-paste blast detection, stranger message-request caps, decline/block reputation penalties, and auto-quarantine after 3 unique reports in 24h).
 
 Once deployed:
 - Zero player location coordinates ever touch the global Realtime lobby.

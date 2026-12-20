@@ -1015,10 +1015,62 @@
       showToast('Blocked');
     }
 
+    // Client-side mirror of Supabase anti-spam rules for Realtime broadcast
+    const spamTracker = {
+      sentTimestamps: [],       // ms timestamps of outgoing messages
+      sentHashes: [],           // { hash, to, ts }
+      reqTimestamps: [],        // ms timestamps of outgoing friend requests
+      strangerPeers: {},        // peerId -> count sent before reply
+      receivedHashes: new Map() // `${fromId}:${text}` -> lastMs
+    };
+
+    function clientSpamScore(text) {
+      const norm = String(text || '').trim().toLowerCase();
+      let score = 0;
+      const urls = (norm.match(/(https?:\/\/|www\.)/g) || []).length;
+      if (urls > 0) score += Math.min(35, urls * 20);
+      if (/(bit\.ly|tinyurl\.com|t\.me\/|wa\.me\/|discord\.gg\/|goo\.gl|rb\.gy|shorturl\.at)/.test(norm)) score += 30;
+      if (/(free crypto|airdrop|seed phrase|claim prize|double your|guaranteed profit|whatsapp me|dm me for money|verify wallet|connect wallet|free robux|free sol)/.test(norm)) score += 40;
+      if (/(.)\1{6,}/.test(norm)) score += 15;
+      return Math.min(100, score);
+    }
+
     function sendMessageTo(peerId, rawText) {
       const text = String(rawText || '').trim().slice(0, 400);
       if (!text || !peerId || peerId === myId) return;
-      const msg = { id: genId(), from: myId, to: peerId, text, ts: Date.now() };
+      const now = Date.now();
+
+      // Sliding window: max 20 msgs/min
+      spamTracker.sentTimestamps = spamTracker.sentTimestamps.filter((t) => now - t < 60000);
+      if (spamTracker.sentTimestamps.length >= 20) {
+        showToast('Slow down: too many messages per minute');
+        return;
+      }
+
+      // Stranger cap: max 2 messages until they reply or accept friend request
+      if (!isFriend(peerId)) {
+        const prevMsgs = social.messages[peerId] || [];
+        const hasReply = prevMsgs.some((m) => m.from === peerId);
+        const sentToThem = prevMsgs.filter((m) => m.from === myId && now - m.ts < 86400000).length;
+        if (!hasReply && sentToThem >= 2) {
+          showToast('Wait for reply or friend accept first');
+          return;
+        }
+      }
+
+      // Copy-paste blast guard: same message to 2+ other people in 15 min
+      const norm = text.toLowerCase();
+      spamTracker.sentHashes = spamTracker.sentHashes.filter((h) => now - h.ts < 900000);
+      const dupTargets = new Set(spamTracker.sentHashes.filter((h) => h.hash === norm && h.to !== peerId).map((h) => h.to));
+      if (dupTargets.size >= 2) {
+        showToast('Duplicate spam blast blocked');
+        return;
+      }
+
+      spamTracker.sentTimestamps.push(now);
+      spamTracker.sentHashes.push({ hash: norm, to: peerId, ts: now });
+
+      const msg = { id: genId(), from: myId, to: peerId, text, ts: now };
       recordMessage(peerId, msg);
       sendSignal('dm', {
         id: msg.id,
@@ -1030,6 +1082,19 @@
         ts: msg.ts,
       });
       renderPanel();
+    }
+
+    async function reportPlayer(targetId, reason = 'spam') {
+      if (!targetId || targetId === myId) return;
+      try {
+        await supabase.from('map_reports').insert({
+          reporter_id: myId,
+          target_id: targetId,
+          reason,
+        });
+      } catch {}
+      blockPlayer(targetId);
+      showToast('Reported & blocked');
     }
 
     // Wire Realtime events
@@ -1106,6 +1171,17 @@
         const text = String(payload.text || '').trim().slice(0, 400);
         if (!text) return;
 
+        // Drop obvious spam floods / high-risk scam payloads on Realtime receive
+        const dupKey = `${fromId}:${text.toLowerCase()}`;
+        const prevSeen = spamTracker.receivedHashes.get(dupKey) || 0;
+        const now = Date.now();
+        if (now - prevSeen < 10000) return;
+        spamTracker.receivedHashes.set(dupKey, now);
+        const spamScore = clientSpamScore(text);
+        if (spamScore >= 60 && !isFriend(fromId)) {
+          return;
+        }
+
         // Cache sender profile so Spam inbox shows name & avatar
         if (!peers.has(fromId)) {
           peers.set(fromId, {
@@ -1126,7 +1202,7 @@
         };
         recordMessage(fromId, msg);
 
-        const friendMsg = isFriend(fromId);
+        const friendMsg = isFriend(fromId) && spamScore < 30;
         const viewingThisThread = panelOpen && activeChatPeerId === fromId && ((friendMsg && activeTab === 'chat') || (!friendMsg && activeTab === 'spam'));
         if (!viewingThisThread) {
           if (friendMsg) {
@@ -1238,7 +1314,8 @@
         }
         actions.append(
           makeBtn('MESSAGE', 'gold', () => openThread(peerId, 'spam')),
-          makeBtn('BLOCK', 'danger', () => blockPlayer(peerId))
+          makeBtn('REPORT', 'danger', () => reportPlayer(peerId, 'spam')),
+          makeBtn('BLOCK', '', () => blockPlayer(peerId))
         );
       }
 
@@ -1652,12 +1729,12 @@
             if (social.incoming[id]) acceptFriend(id);
             else sendFriendRequest(id);
           });
-          const blkBtn = document.createElement('button');
-          blkBtn.type = 'button';
-          blkBtn.className = 'mini-btn danger';
-          blkBtn.textContent = 'DELETE/BLOCK';
-          blkBtn.addEventListener('click', () => blockPlayer(id));
-          actions.append(openBtn, addBtn, blkBtn);
+          const rptBtn = document.createElement('button');
+          rptBtn.type = 'button';
+          rptBtn.className = 'mini-btn danger';
+          rptBtn.textContent = 'REPORT';
+          rptBtn.addEventListener('click', () => reportPlayer(id, 'spam'));
+          actions.append(openBtn, addBtn, rptBtn);
           card.append(head, actions);
           panelBody.appendChild(card);
         }
