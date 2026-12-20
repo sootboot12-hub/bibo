@@ -264,6 +264,43 @@
     .bibo-stop-pin.first { background: var(--blaze); color: #fff; }
     .bibo-stop-pin.last { background: var(--pine); color: #fff; }
 
+    /* Roaming Demo Bibo Markers */
+    .bibo-walker-pin {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .bibo-walker-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 2.5px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+      background: var(--gold);
+      transition: transform 0.15s ease;
+    }
+    .bibo-walker-pin:hover .bibo-walker-dot { transform: scale(1.12); }
+    .bibo-walker-tag {
+      padding: 1px 5px;
+      background: rgba(20, 25, 20, 0.88);
+      color: var(--paper);
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: 0.03em;
+    }
+
     .toast {
       position: absolute;
       left: 50%;
@@ -318,6 +355,7 @@
           <button class="btn dark" type="submit">GO</button>
         </form>
         <button id="btn-locate" class="btn gold" type="button">◎ MY GPS</button>
+        <button id="btn-bots" class="btn pine" type="button">BOTS: ON</button>
         <div class="style-pills" role="group" aria-label="Map style">
           <button class="pill active" data-style="https://tiles.openfreemap.org/styles/liberty" type="button">LIBERTY</button>
           <button class="pill" data-style="https://tiles.openfreemap.org/styles/positron" type="button">PAPER</button>
@@ -609,11 +647,192 @@
             userMarker.setLngLat([lng, lat]);
           }
           map.flyTo({ center: [lng, lat], zoom: 15.5, speed: 1.5 });
-          showToast('Located! Tap to drop trail stops.');
+          spawnWalkersAround(lng, lat);
+          showToast('Located! Demo Bibos are walking nearby streets.');
         },
         () => showToast('Location permission denied or unavailable.'),
         { enableHighAccuracy: true, timeout: 10000 }
       );
+    });
+
+    // -------------------- Roaming Demo Street Walkers (Bot Preview) --------------------
+    const WALKER_ROSTER = [
+      { name: 'KUMO (BOT)', badge: 'B', bg: '#ff4d1a', fg: '#fff', skin: 'Trail Blaze' },
+      { name: 'SOLA (BOT)', badge: 'N', bg: '#14f195', fg: '#141914', skin: 'Sunburst Nomad' },
+      { name: 'NOVA (BOT)', badge: 'A', bg: '#9945ff', fg: '#fff', skin: 'Starlight Cosmonaut' },
+      { name: 'KASA (BOT)', badge: 'S', bg: '#f4b400', fg: '#141914', skin: 'Prism Shogun' },
+      { name: 'MOCHI (BOT)', badge: 'C', bg: '#2155cd', fg: '#fff', skin: 'Trail Courier' },
+    ];
+    let botsEnabled = true;
+    let walkerStates = []; // [{ marker, path: [[lng,lat]...], segIdx, t, dir, speedMps, meta }]
+    let walkerRaf = null;
+    let lastFrameMs = 0;
+
+    function clearWalkers() {
+      while (walkerStates.length) {
+        const w = walkerStates.pop();
+        w.marker.remove();
+      }
+      if (walkerRaf) {
+        cancelAnimationFrame(walkerRaf);
+        walkerRaf = null;
+      }
+    }
+
+    function offsetLatLng(lng, lat, dxMeters, dyMeters) {
+      const dLat = dyMeters / 111320;
+      const dLng = dxMeters / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+      return [lng + dLng, lat + dLat];
+    }
+
+    async function fetchStreetLoop(start, end) {
+      try {
+        const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${start[0].toFixed(6)},${start[1].toFixed(6)};${end[0].toFixed(6)},${end[1].toFixed(6)}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const coords = data?.routes?.[0]?.geometry?.coordinates;
+        return Array.isArray(coords) && coords.length >= 2 ? coords : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function stepWalkers(nowMs) {
+      if (!botsEnabled || !walkerStates.length) {
+        walkerRaf = null;
+        return;
+      }
+      const dt = lastFrameMs ? Math.min(0.25, (nowMs - lastFrameMs) / 1000) : 0.016;
+      lastFrameMs = nowMs;
+
+      for (const w of walkerStates) {
+        if (w.path.length < 2) continue;
+        const a = w.path[w.segIdx];
+        const b = w.path[w.segIdx + w.dir];
+        if (!b) {
+          w.dir = -w.dir;
+          continue;
+        }
+        const segM = Math.max(1, haversineM({ lat: a[1], lng: a[0] }, { lat: b[1], lng: b[0] }));
+        w.t += (w.speedMps * dt) / segM;
+        while (w.t >= 1) {
+          w.t -= 1;
+          w.segIdx += w.dir;
+          if (w.segIdx <= 0) { w.segIdx = 0; w.dir = 1; break; }
+          if (w.segIdx >= w.path.length - 1) { w.segIdx = w.path.length - 1; w.dir = -1; break; }
+        }
+        const p0 = w.path[w.segIdx];
+        const p1 = w.path[w.segIdx + w.dir] || p0;
+        const lng = p0[0] + (p1[0] - p0[0]) * w.t;
+        const lat = p0[1] + (p1[1] - p0[1]) * w.t;
+        w.marker.setLngLat([lng, lat]);
+      }
+
+      walkerRaf = requestAnimationFrame(stepWalkers);
+    }
+
+    async function spawnWalkersAround(centerLng, centerLat) {
+      clearWalkers();
+      if (!botsEnabled) return;
+
+      const jobs = WALKER_ROSTER.map(async (meta, i) => {
+        const angleA = (i / WALKER_ROSTER.length) * Math.PI * 2 + 0.3;
+        const angleB = angleA + 1.15;
+        const radA = 140 + (i % 3) * 80;
+        const radB = 260 + (i % 2) * 140;
+        const start = offsetLatLng(centerLng, centerLat, Math.cos(angleA) * radA, Math.sin(angleA) * radA);
+        const end = offsetLatLng(centerLng, centerLat, Math.cos(angleB) * radB, Math.sin(angleB) * radB);
+        const streetCoords = (await fetchStreetLoop(start, end)) || [start, end];
+
+        const el = document.createElement('div');
+        el.className = 'bibo-walker-pin';
+        const dot = document.createElement('div');
+        dot.className = 'bibo-walker-dot';
+        dot.style.background = meta.bg;
+        dot.style.color = meta.fg;
+        dot.textContent = meta.badge;
+        const tag = document.createElement('div');
+        tag.className = 'bibo-walker-tag';
+        tag.textContent = meta.name;
+        el.append(dot, tag);
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          showToast(`${meta.name} · ${meta.skin} · demo street walker`);
+        });
+
+        const marker = new maplibregl.Marker({ element: el }).setLngLat(streetCoords[0]).addTo(map);
+        return {
+          marker,
+          path: streetCoords,
+          segIdx: 0,
+          t: Math.random() * 0.4,
+          dir: 1,
+          speedMps: 1.5 + (i % 3) * 0.65,
+          meta,
+        };
+      });
+
+      const created = await Promise.all(jobs);
+      if (!botsEnabled) {
+        created.forEach((w) => w.marker.remove());
+        return;
+      }
+      walkerStates = created;
+      lastFrameMs = 0;
+      walkerRaf = requestAnimationFrame(stepWalkers);
+    }
+
+    const btnBots = document.getElementById('btn-bots');
+    if (btnBots) {
+      btnBots.addEventListener('click', () => {
+        botsEnabled = !botsEnabled;
+        btnBots.textContent = botsEnabled ? 'BOTS: ON' : 'BOTS: OFF';
+        btnBots.className = botsEnabled ? 'btn pine' : 'btn';
+        if (botsEnabled) {
+          const c = map.getCenter();
+          spawnWalkersAround(c.lng, c.lat);
+          showToast('Spawned 5 demo Bibos on nearby streets.');
+        } else {
+          clearWalkers();
+          showToast('Demo walkers hidden.');
+        }
+      });
+    }
+
+    // Re-spawn demo walkers whenever jumping to a preset city
+    document.querySelectorAll('[data-fly]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!botsEnabled) return;
+        const [lng, lat] = btn.dataset.fly.split(',').map(Number);
+        spawnWalkersAround(lng, lat);
+      });
+    });
+
+    // Spawn initial demo walkers in Tokyo or around GPS when user locates
+    map.once('load', () => {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { longitude: lng, latitude: lat } = pos.coords;
+            if (!userMarker) {
+              const el = document.createElement('div');
+              el.className = 'bibo-user-pin';
+              const img = document.createElement('img');
+              img.src = './assets/art/bibo-app-icon.jpg';
+              img.alt = 'You';
+              el.appendChild(img);
+              userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+            }
+            map.flyTo({ center: [lng, lat], zoom: 15, speed: 1.5 });
+            spawnWalkersAround(lng, lat);
+          },
+          () => spawnWalkersAround(139.7671, 35.6812),
+          { enableHighAccuracy: false, timeout: 6000 }
+        );
+      } else {
+        spawnWalkersAround(139.7671, 35.6812);
+      }
     });
   </script>
 </body>
