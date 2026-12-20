@@ -2,7 +2,7 @@
 // Precaches complete app shell (HTML, CSS, ALL JS ES modules, core sprites & Three.js)
 // so a freshly installed PWA boots cleanly offline, while bypassing live multiplayer & routing APIs.
 
-const CACHE_VERSION = 'bibo-run-v2.0.85';
+const CACHE_VERSION = 'bibo-run-v2.0.86';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const MEDIA_CACHE = `${CACHE_VERSION}-media`;
 
@@ -30,6 +30,7 @@ const PRECACHE_SHELL = [
   './js/geo.js',
   './js/optical-flow.js',
   './js/poster-crumple.js',
+  './js/push.js',
   './js/pwa.js',
   './js/qr-handshake.js',
   './js/sensors.js',
@@ -214,4 +215,47 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     event.respondWith(networkFirst(req, SHELL_CACHE));
   }
+});
+
+// Web Push notifications (Golden Beacons, daily walks, comics & SOL skin drops)
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+  const title = payload.title || 'bibo.run';
+  const options = {
+    body: payload.body || 'Step outside and follow Bibo!',
+    icon: payload.icon || './assets/art/bibo-app-icon.jpg',
+    badge: payload.badge || './assets/art/bibo-app-icon.jpg',
+    tag: payload.tag || 'bibo-alert',
+    vibrate: [80, 40, 80],
+    data: { url: payload.url || './index.html' },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = new URL(
+    (event.notification.data && event.notification.data.url) || './index.html',
+    self.location.origin,
+  ).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          if ('navigate' in client) client.navigate(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+      return null;
+    }),
+  );
 });

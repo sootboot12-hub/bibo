@@ -731,6 +731,13 @@
         <button id="copy-sol-wallet" class="solana-btn" type="button">COPY</button>
         <a class="solana-btn ghost" href="https://solscan.io/account/4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3" target="_blank" rel="noopener noreferrer">SOLSCAN ↗</a>
       </div>
+      <div class="solana-row" style="padding-top:6px;border-top:1px solid rgba(244,238,226,0.16);justify-content:space-between;">
+        <span id="push-status-text" class="solana-sub" style="margin:0;">Alerts for new SOL skins, manga &amp; Golden Beacons:</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="push-toggle-btn" class="solana-btn" style="background:var(--paper);color:var(--ink);" type="button">ENABLE ALERTS</button>
+          <button id="push-test-btn" class="solana-btn ghost" type="button" style="display:none;">TEST ALERT</button>
+        </div>
+      </div>
     </section>
 
     <div id="filter-row" class="filter-row" role="tablist" aria-label="Marketplace categories"></div>
@@ -804,6 +811,12 @@
       unlockAudio,
     } from './js/sound.js?v=38';
     import { discoverEgg, initGlobalEasterEggs } from './js/easter-eggs.js?v=49';
+    import {
+      getPushState,
+      showTestNotification,
+      subscribePush,
+      unsubscribePush,
+    } from './js/push.js?v=1';
 
     const fittingHero = document.querySelector('.fitting-hero');
     const previewCanvas = document.getElementById('bibo-preview');
@@ -1411,6 +1424,77 @@
           solVerifyBtn.disabled = false;
           solVerifyBtn.textContent = 'VERIFY ON SOLANA & UNLOCK';
         }
+      });
+    }
+    const pushToggleBtn = document.getElementById('push-toggle-btn');
+    const pushTestBtn = document.getElementById('push-test-btn');
+    const pushStatusText = document.getElementById('push-status-text');
+
+    async function refreshPushUi() {
+      if (!pushToggleBtn || !pushStatusText) return;
+      const state = await getPushState();
+      if (state === 'subscribed') {
+        pushToggleBtn.textContent = 'ALERTS ON';
+        pushToggleBtn.style.background = '#14f195';
+        pushToggleBtn.style.color = '#141914';
+        pushToggleBtn.dataset.state = 'subscribed';
+        pushStatusText.textContent = 'Push alerts active for drops, manga & Golden Beacons.';
+        if (pushTestBtn) pushTestBtn.style.display = 'inline-flex';
+      } else if (state === 'denied') {
+        pushToggleBtn.textContent = 'BLOCKED';
+        pushToggleBtn.disabled = true;
+        pushToggleBtn.dataset.state = 'denied';
+        pushStatusText.textContent = 'Notifications blocked in browser settings.';
+        if (pushTestBtn) pushTestBtn.style.display = 'none';
+      } else if (state === 'ios-install') {
+        pushToggleBtn.textContent = 'ADD TO HOME';
+        pushToggleBtn.dataset.state = 'ios-install';
+        pushStatusText.textContent = 'iPhone/iPad: Share → Add to Home Screen for push alerts.';
+        if (pushTestBtn) pushTestBtn.style.display = 'none';
+      } else if (state === 'unsupported') {
+        pushToggleBtn.textContent = 'UNSUPPORTED';
+        pushToggleBtn.disabled = true;
+        pushStatusText.textContent = 'Push notifications are not supported in this browser.';
+        if (pushTestBtn) pushTestBtn.style.display = 'none';
+      } else {
+        pushToggleBtn.textContent = 'ENABLE ALERTS';
+        pushToggleBtn.style.background = 'var(--paper)';
+        pushToggleBtn.style.color = 'var(--ink)';
+        pushToggleBtn.dataset.state = 'off';
+        pushStatusText.textContent = 'Alerts for new SOL skins, manga & Golden Beacons:';
+        if (pushTestBtn) pushTestBtn.style.display = 'none';
+      }
+    }
+
+    if (pushToggleBtn) {
+      refreshPushUi();
+      pushToggleBtn.addEventListener('click', async () => {
+        unlockAudio();
+        if (pushToggleBtn.dataset.state === 'subscribed') {
+          await unsubscribePush();
+          showToast('Push alerts turned off.');
+          await refreshPushUi();
+          return;
+        }
+        pushToggleBtn.disabled = true;
+        pushToggleBtn.textContent = 'ENABLING...';
+        const res = await subscribePush();
+        pushToggleBtn.disabled = false;
+        if (!res.ok) {
+          showToast(res.error || 'Could not enable alerts.');
+        } else {
+          playBreadcrumbChime();
+          showToast('Bibo alerts enabled!');
+        }
+        await refreshPushUi();
+      });
+    }
+    if (pushTestBtn) {
+      pushTestBtn.addEventListener('click', async () => {
+        unlockAudio();
+        const res = await showTestNotification();
+        if (!res.ok) showToast(res.error || 'Enable alerts first.');
+        else showToast('Test notification sent!');
       });
     }
   </script>

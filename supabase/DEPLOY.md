@@ -19,6 +19,10 @@ The `bibo.run` client calls `POST /functions/v1/golden-beacon-match` automatical
      supabase functions deploy verify-solana-tx
      ```
    - Optional secrets: `SOLANA_RECIPIENT_WALLET` (defaults to `4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3`) and `SOLANA_RPC_URL` (defaults to `https://api.mainnet-beta.solana.com`; use a dedicated RPC like Helius/QuickNode in production for higher rate limits).
+6. **Enable Opt-In Web Push Notifications**:
+   - Paste and run `supabase/migrations/004_web_push_subscriptions.sql` in the Supabase SQL Editor (creates `public.bibo_push_subs`).
+   - Set Edge Function secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (e.g. `mailto:hello@bibo.run`), and `PUSH_ADMIN_SECRET`.
+   - Deploy `supabase functions deploy push-notify`.
 
 Once deployed:
 - Zero player location coordinates ever touch the global Realtime lobby.
