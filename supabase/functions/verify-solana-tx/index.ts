@@ -26,16 +26,39 @@ const SKIN_PRICES_LAMPORTS: Record<string, number> = {
 
 const BASE58_SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,96}$/;
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const ALLOWED_ORIGINS = new Set(['https://bibo.run', 'https://www.bibo.run']);
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_PER_IP = 12;
+const ipHits = new Map<string, { count: number; resetAt: number }>();
 
-function jsonRes(data: unknown, status = 200) {
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : 'https://bibo.run';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
+
+function isRateLimited(req: Request): boolean {
+  const ip = (req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || 'unknown').split(',')[0].trim();
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    ipHits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > RATE_LIMIT_MAX_PER_IP;
+}
+
+function makeJsonRes(data: unknown, status = 200, cors: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...cors, 'Content-Type': 'application/json' },
   });
 }
 
@@ -48,11 +71,20 @@ function extractPubkey(entry: unknown): string {
 }
 
 Deno.serve(async (req) => {
+  const cors = corsHeadersFor(req);
+  const jsonRes = (data: unknown, status = 200) => makeJsonRes(data, status, cors);
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: cors });
   }
   if (req.method !== 'POST') {
     return jsonRes({ ok: false, error: 'Method not allowed' }, 405);
+  }
+  if (isRateLimited(req)) {
+    return jsonRes({ ok: false, error: 'Too many verification attempts. Please wait a minute.' }, 429);
+  }
+  const cl = Number(req.headers.get('content-length') || '0');
+  if (cl > 8192) {
+    return jsonRes({ ok: false, error: 'Payload too large.' }, 413);
   }
 
   let body: { txSignature?: unknown; itemId?: unknown };

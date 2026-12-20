@@ -2,7 +2,7 @@
 // Precaches complete app shell (HTML, CSS, ALL JS ES modules, core sprites & Three.js)
 // so a freshly installed PWA boots cleanly offline, while bypassing live multiplayer & routing APIs.
 
-const CACHE_VERSION = 'bibo-run-v2.0.89';
+const CACHE_VERSION = 'bibo-run-v2.0.90';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const MEDIA_CACHE = `${CACHE_VERSION}-media`;
 
@@ -242,10 +242,16 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = new URL(
-    (event.notification.data && event.notification.data.url) || './index.html',
-    self.location.origin,
-  ).href;
+  const rawUrl = (event.notification.data && event.notification.data.url) || './index.html';
+  let targetUrl = new URL('./index.html', self.location.origin).href;
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    if (parsed.origin === self.location.origin && (parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
+      targetUrl = parsed.href;
+    }
+  } catch {
+    // Fall back to safe home URL
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
