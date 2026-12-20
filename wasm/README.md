@@ -1,6 +1,6 @@
 # Bibo camera tracking
 
-The standard camera path uses Rust for the forward and backward Lucas–Kanade searches on 160×120 grayscale frames. JavaScript still owns feature selection, gyro prediction, calibration and displacement. The two image buffers are views into one WebAssembly instance per tracker. They swap after each update. The only frame copy is the previous image when switching from JavaScript to Wasm mid-run.
+The standard camera path uses Rust for the full 160×120 `GroundPlaneVIO` frame pipeline: RGBA-to-grayscale conversion, gyro-predicted forward/backward Lucas–Kanade tracking, ground-plane ray unprojection, median/MAD consensus, Shi-Tomasi corner seeding, and calibration residuals. JavaScript owns canvas capture, quaternion history, and online latency/FOV step updates. The RGBA, grayscale, feature, and output buffers are views into one WebAssembly instance per tracker. The grayscale frame views swap after each update, and the only JS-to-Wasm state handoff is copying the previous frame and active features when upgrading mid-run.
 
 The game loads the module asynchronously on the first gyro-assisted camera update. It continues in JavaScript if the load fails or the kernel traps. Native WebXR and the orientation-free optical flow path bypass this module.
 

@@ -83,7 +83,7 @@ assert.equal(wasm._trackPair(100, 100, 155, 100), null);
 assert.equal(wasm._trackPair(100, 100, NaN, 80), null);
 
 // Trap during tracking, then continue from the same frame without stale output.
-wasm._klt.track_pair = () => { throw new WebAssembly.RuntimeError('simulated trap'); };
+wasm._klt.step_frame = () => { throw new WebAssembly.RuntimeError('simulated trap'); };
 now += 33;
 frame = images[20];
 compare(js.update(video, pose), wasm.update(video, pose));

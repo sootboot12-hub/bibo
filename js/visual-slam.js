@@ -96,6 +96,7 @@ export class GroundPlaneVIO {
     this._calibrationSamples = 0;
 
     // Active tracked 2D corner points in normalized viewport UV [0..1]
+    this._featurePool = Array.from({ length: 32 }, () => ({ x: 0, y: 0, age: 0 }));
     this.features = []; // [{ x, y, age }] in pixel coords [0..w, 0..h]
     this.maxFeatures = 32;
     this.minFeatures = 14;
@@ -115,27 +116,80 @@ export class GroundPlaneVIO {
   }
 
   // Keep tracking in JS during compilation. If the module arrives mid-run,
-  // preserve the last sample and its matching gyro timestamp.
+  // preserve the last sample, active features, and matching gyro timestamp.
   async enableWasm() {
     if (this.w !== 160 || this.h !== 120 || typeof WebAssembly === 'undefined') return false;
     try {
-      const response = await fetch(new URL('./klt.wasm?v=1', import.meta.url));
+      const response = await fetch(new URL('./klt.wasm?v=2', import.meta.url));
       if (!response.ok) return false;
       const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
-      const { memory, FRAMES, RESULT, track_pair } = instance.exports;
+      const {
+        memory,
+        RGBA,
+        FRAMES,
+        FEATURES,
+        RESULT,
+        track_pair,
+        rgba_to_gray,
+        seed_features,
+        step_frame,
+        rotation_residual,
+      } = instance.exports;
+      if (
+        typeof track_pair !== 'function' ||
+        typeof rgba_to_gray !== 'function' ||
+        typeof seed_features !== 'function' ||
+        typeof step_frame !== 'function' ||
+        typeof rotation_residual !== 'function'
+      ) {
+        return false;
+      }
       const n = this.w * this.h;
+      const rgba = new Uint8ClampedArray(memory.buffer, RGBA.value, n * 4);
       const first = new Float32Array(memory.buffer, FRAMES.value, n);
       const second = new Float32Array(memory.buffer, FRAMES.value + first.byteLength, n);
-      const result = new Float64Array(memory.buffer, RESULT.value, 2);
-      if (typeof track_pair !== 'function') return false;
+      const features = new Float64Array(memory.buffer, FEATURES.value, this.maxFeatures * 3);
+      const result = new Float64Array(memory.buffer, RESULT.value, 8);
       if (this.hasPrev) first.set(this.prevGray);
+      const featCount = Math.min(this.features.length, this.maxFeatures);
+      for (let i = 0; i < featCount; i++) {
+        const f = this.features[i];
+        const base = i * 3;
+        features[base] = f.x;
+        features[base + 1] = f.y;
+        features[base + 2] = f.age;
+      }
       this.prevGray = first;
       this.currGray = second;
-      this._klt = { first, result, track_pair };
+      this._klt = {
+        rgba,
+        first,
+        features,
+        result,
+        track_pair,
+        rgba_to_gray,
+        seed_features,
+        step_frame,
+        rotation_residual,
+      };
       return true;
     } catch {
       // Offline cache miss, unsupported engine or CSP. Keep the JS tracker.
       return false;
+    }
+  }
+
+  _syncFeaturesFromWasm(count) {
+    const src = this._klt.features;
+    const pool = this._featurePool;
+    this.features.length = count;
+    for (let i = 0; i < count; i++) {
+      const base = i * 3;
+      const f = pool[i];
+      f.x = src[base];
+      f.y = src[base + 1];
+      f.age = src[base + 2];
+      this.features[i] = f;
     }
   }
 
@@ -484,6 +538,57 @@ export class GroundPlaneVIO {
     this._calibrationSamples += 1;
   }
 
+  _rotationResidualWasm(pairCount, prevAt, currAt, latencyMs, fovDeg, screenAspect) {
+    const qP = this._sampleQuatAt(prevAt - latencyMs);
+    const qC = this._sampleQuatAt(currAt - latencyMs);
+    if (!qP || !qC) return Infinity;
+    const qRel = qMul(qConj(qC), qP);
+    const tanHalfV = Math.tan((fovDeg * DEG2RAD) * 0.5);
+    const tanHalfH = tanHalfV * screenAspect;
+    return this._klt.rotation_residual(
+      pairCount,
+      qRel.x,
+      qRel.y,
+      qRel.z,
+      qRel.w,
+      tanHalfH,
+      tanHalfV
+    );
+  }
+
+  _calibrateLatencyAndFovWasm(pairCount, prevAt, currAt, screenAspect) {
+    if (pairCount < 8 || this._quatHistory.length < 4) return;
+
+    const L = this.videoLatencyMs;
+    const F = this.calibratedFovDeg;
+    const eMid = this._rotationResidualWasm(pairCount, prevAt, currAt, L, F, screenAspect);
+    if (!Number.isFinite(eMid)) return;
+
+    const lLow = Math.max(0, L - 10);
+    const lHigh = Math.min(120, L + 10);
+    const eLow = lLow < L ? this._rotationResidualWasm(pairCount, prevAt, currAt, lLow, F, screenAspect) : Infinity;
+    const eHigh = lHigh > L ? this._rotationResidualWasm(pairCount, prevAt, currAt, lHigh, F, screenAspect) : Infinity;
+
+    if (eLow + 0.035 < eMid && eLow <= eHigh) {
+      this.videoLatencyMs = Math.max(0, L - 2.5);
+    } else if (eHigh + 0.035 < eMid && eHigh < eLow) {
+      this.videoLatencyMs = Math.min(120, L + 2.5);
+    }
+
+    const fLow = Math.max(38, F - 3);
+    const fHigh = Math.min(76, F + 3);
+    const eCur = this._rotationResidualWasm(pairCount, prevAt, currAt, this.videoLatencyMs, F, screenAspect);
+    const eFLow = fLow < F ? this._rotationResidualWasm(pairCount, prevAt, currAt, this.videoLatencyMs, fLow, screenAspect) : Infinity;
+    const eFHigh = fHigh > F ? this._rotationResidualWasm(pairCount, prevAt, currAt, this.videoLatencyMs, fHigh, screenAspect) : Infinity;
+
+    if (eFLow + 0.035 < eCur && eFLow <= eFHigh) {
+      this.calibratedFovDeg = Math.max(38, F - 0.8);
+    } else if (eFHigh + 0.035 < eCur && eFHigh < eFLow) {
+      this.calibratedFovDeg = Math.min(76, F + 0.8);
+    }
+    this._calibrationSamples += 1;
+  }
+
   /**
    * Process one camera video frame + current 3D ENU camera quaternion to estimate physical translation.
    */
@@ -533,13 +638,94 @@ export class GroundPlaneVIO {
     }
 
     const rgba = this.ctx.getImageData(0, 0, this.w, this.h).data;
+    const qMatched = this._sampleQuatAt(now - this.videoLatencyMs) || currQuat;
+    const qCopy = { x: qMatched.x, y: qMatched.y, z: qMatched.z, w: qMatched.w };
+
+    const klt = this._klt;
+    if (klt) {
+      if (!this.hasPrev || !this.prevQuat) {
+        try {
+          const currIdx = this.currGray === klt.first ? 0 : 1;
+          klt.rgba.set(rgba);
+          klt.rgba_to_gray(currIdx);
+          const seeded = klt.seed_features(currIdx, 0);
+          this._syncFeaturesFromWasm(seeded);
+          this._commitFrame(qCopy, now);
+          return { east: this.east, north: this.north, locked: false, inliers: 0 };
+        } catch {
+          this._klt = null;
+        }
+      } else {
+        const qRelW =
+          qCopy.w * this.prevQuat.w +
+          qCopy.x * this.prevQuat.x +
+          qCopy.y * this.prevQuat.y +
+          qCopy.z * this.prevQuat.z;
+        const rotAngleRad = 2 * Math.acos(Math.min(1, Math.abs(qRelW)));
+        const angSpeedDegPerSec = (rotAngleRad / DEG2RAD) / dt;
+        const activeFovDeg = this.calibratedFovDeg || vFovDeg;
+        const tanHalfV = Math.tan((activeFovDeg * DEG2RAD) * 0.5);
+        const tanHalfH = tanHalfV * screenAspect;
+        try {
+          const prevIdx = this.prevGray === klt.first ? 0 : 1;
+          klt.rgba.set(rgba);
+          klt.step_frame(
+            prevIdx,
+            this.features.length,
+            this.prevQuat.x,
+            this.prevQuat.y,
+            this.prevQuat.z,
+            this.prevQuat.w,
+            qCopy.x,
+            qCopy.y,
+            qCopy.z,
+            qCopy.w,
+            tanHalfH,
+            tanHalfV,
+            eyeHeight,
+            angSpeedDegPerSec
+          );
+          const res = klt.result;
+          const stepEast = res[0];
+          const stepNorth = res[1];
+          const inliers = res[2];
+          const lockedNow = res[3] !== 0;
+          const nextFeatureCount = res[4];
+          const pairCount = res[5];
+
+          if (prevFrameAt > 0 && angSpeedDegPerSec > 12 && angSpeedDegPerSec < 80 && pairCount >= 8) {
+            this._calibrateLatencyAndFovWasm(pairCount, prevFrameAt, now, screenAspect);
+          }
+
+          this._syncFeaturesFromWasm(nextFeatureCount);
+          this._commitFrame(qCopy, now);
+
+          this.inlierCount = inliers;
+          if (lockedNow) {
+            this.east += stepEast;
+            this.north += stepNorth;
+            this.isLocked = true;
+            this._lockedUntil = now + 450;
+          } else {
+            this.isLocked = now < this._lockedUntil;
+          }
+
+          return {
+            east: this.east,
+            north: this.north,
+            locked: this.isLocked,
+            inliers: this.inlierCount,
+          };
+        } catch {
+          this._klt = null;
+        }
+      }
+    }
+
     const curr = this.currGray;
     for (let i = 0, p = 0; i < curr.length; i++, p += 4) {
       curr[i] = rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114;
     }
-
-    const qMatched = this._sampleQuatAt(now - this.videoLatencyMs) || currQuat;
-    const qCopy = { x: qMatched.x, y: qMatched.y, z: qMatched.z, w: qMatched.w };
 
     if (!this.hasPrev || !this.prevQuat) {
       this._commitFrame(qCopy, now);

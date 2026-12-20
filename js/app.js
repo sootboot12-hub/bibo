@@ -23,7 +23,7 @@ import {
 import { SensorController } from './sensors.js?v=71';
 import { ARRenderer } from './ar-renderer.js?v=71';
 import { OpticalFlowStabilizer } from './optical-flow.js?v=22';
-import { GroundPlaneVIO } from './visual-slam.js?v=4';
+import { GroundPlaneVIO } from './visual-slam.js?v=5';
 import { createFrameProfiler } from './frame-profile.js?v=1';
 import { WeaponThrowAnimator } from './weapon-throw.js?v=1';
 import { playPosterCrumpleDrop, preloadPosterCrumple } from './poster-crumple.js?v=1';
