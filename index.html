@@ -491,9 +491,10 @@
             </aside>
 
             <div class="splash-bottom-meta">
-              <span id="splash-version-line" class="splash-version-line">v2.0.86</span>
+              <span id="splash-version-line" class="splash-version-line">v2.0.87</span>
               <span class="splash-meta-sep" aria-hidden="true">//</span>
               <a class="splash-contact-link" href="mailto:hello@bibo.run">HELLO@BIBO.RUN</a>
+              <button id="btn-push-alerts" class="art-pack-link install-link" type="button" aria-label="Enable push notifications">ALERTS</button>
               <button id="btn-install-pwa" class="art-pack-link install-link hidden" type="button">＋ INSTALL</button>
             </div>
           </div>
@@ -526,5 +527,47 @@
   </div><!-- /#xr-overlay -->
 
   <script type="module" src="./js/app.js?v=96"></script>
+  <script type="module">
+    import { getPushState, subscribePush, unsubscribePush } from './js/push.js?v=1';
+    const btn = document.getElementById('btn-push-alerts');
+    if (btn) {
+      const sync = async () => {
+        const s = await getPushState();
+        if (s === 'subscribed') {
+          btn.textContent = 'ALERTS ✓';
+          btn.dataset.state = 'on';
+        } else if (s === 'denied') {
+          btn.textContent = 'BLOCKED';
+          btn.disabled = true;
+          btn.dataset.state = 'denied';
+        } else if (s === 'unsupported') {
+          btn.classList.add('hidden');
+        } else if (s === 'ios-install') {
+          btn.textContent = 'ALERTS';
+          btn.title = 'On iPhone/iPad, tap Share → Add to Home Screen first';
+          btn.dataset.state = 'ios-install';
+        } else {
+          btn.textContent = 'ALERTS';
+          btn.dataset.state = 'off';
+        }
+      };
+      sync();
+      btn.addEventListener('click', async () => {
+        if (btn.dataset.state === 'on') {
+          await unsubscribePush();
+          await sync();
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '...';
+        const res = await subscribePush();
+        btn.disabled = false;
+        if (!res.ok) {
+          alert(res.error || 'Could not enable alerts.');
+        }
+        await sync();
+      });
+    }
+  </script>
 </body>
 </html>
