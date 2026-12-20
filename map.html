@@ -31,7 +31,25 @@
       inset: 0;
       width: 100%;
       height: 100dvh;
-      filter: sepia(0.06) saturate(1.06) contrast(1.02);
+      background: var(--paper);
+    }
+
+    /* Subtle printed zine paper vignette + micro-grain over the live vector map */
+    .map-bibo-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, transparent 62%, rgba(20, 25, 20, 0.22) 100%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(20, 25, 20, 0.018) 0px,
+          rgba(20, 25, 20, 0.018) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      box-shadow: inset 0 0 0 4px var(--ink);
     }
 
     /* Square Avatar Pins on Map */
@@ -154,6 +172,7 @@
 </head>
 <body>
   <div id="world-map" aria-label="Full-screen world map"></div>
+  <div class="map-bibo-overlay" aria-hidden="true"></div>
 
   <div class="avatar-dock">
     <button id="avatar-btn" class="avatar-btn" type="button" aria-label="Change profile picture">
@@ -266,14 +285,215 @@
       }
     });
 
-    // Full-screen free MapLibre + OpenFreeMap
+    // Full-screen free MapLibre + OpenFreeMap restyled into proprietary Bibo Paper-Ink theme
     const map = new maplibregl.Map({
       container: 'world-map',
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: [139.7671, 35.6812],
-      zoom: 15,
+      zoom: 15.2,
+      pitch: 32,
+      bearing: -8,
+      maxPitch: 60,
       attributionControl: true,
     });
+
+    function applyBiboMapTheme() {
+      const style = map.getStyle();
+      if (!style || !Array.isArray(style.layers)) return;
+
+      const PAPER = '#f4eee2';
+      const PAPER_DEEP = '#e6dcc5';
+      const INK = '#141914';
+      const BLAZE = '#ff4d1a';
+      const GOLD = '#f4b400';
+      const PARK = '#c7d6a1';
+      const FOREST = '#8fb075';
+      const PINE = '#1f6e43';
+      const WATER = '#6aa0d9';
+      const ROAD_MAIN = '#ffe082';
+      const ROAD_SEC = '#fffdf7';
+
+      const setPaint = (id, prop, val) => {
+        try {
+          if (map.getLayer(id)) map.setPaintProperty(id, prop, val);
+        } catch {}
+      };
+      const setLayout = (id, prop, val) => {
+        try {
+          if (map.getLayer(id)) map.setLayoutProperty(id, prop, val);
+        } catch {}
+      };
+
+      for (const layer of style.layers) {
+        const id = (layer.id || '').toLowerCase();
+        const src = (layer['source-layer'] || '').toLowerCase();
+        const type = layer.type;
+
+        // 1) Base paper background
+        if (type === 'background') {
+          setPaint(layer.id, 'background-color', PAPER);
+          continue;
+        }
+
+        // 2) Hide generic POI icons/labels so the world looks clean & proprietary
+        if (src === 'poi' || id.startsWith('poi') || id.includes('airport_label')) {
+          setLayout(layer.id, 'visibility', 'none');
+          continue;
+        }
+
+        // 3) Landuse / parks / woods
+        if (type === 'fill' && (src === 'landcover' || src === 'landuse' || src === 'park' || id.includes('park') || id.includes('wood') || id.includes('forest') || id.includes('grass') || id.includes('landuse'))) {
+          if (id.includes('wood') || id.includes('forest')) {
+            setPaint(layer.id, 'fill-color', FOREST);
+            setPaint(layer.id, 'fill-opacity', 0.85);
+            setPaint(layer.id, 'fill-outline-color', PINE);
+          } else if (id.includes('park') || id.includes('grass') || id.includes('green') || id.includes('pitch') || id.includes('cemetery')) {
+            setPaint(layer.id, 'fill-color', PARK);
+            setPaint(layer.id, 'fill-opacity', 0.9);
+            setPaint(layer.id, 'fill-outline-color', 'rgba(31, 110, 67, 0.35)');
+          } else if (id.includes('sand') || id.includes('beach')) {
+            setPaint(layer.id, 'fill-color', '#efe0b9');
+          } else {
+            setPaint(layer.id, 'fill-color', PAPER_DEEP);
+            setPaint(layer.id, 'fill-opacity', 0.65);
+          }
+          continue;
+        }
+
+        // 4) Water — bold comic cobalt-blue with ink edge
+        if (src === 'water' || id.startsWith('water')) {
+          if (type === 'fill') {
+            setPaint(layer.id, 'fill-color', WATER);
+            setPaint(layer.id, 'fill-outline-color', INK);
+          } else if (type === 'line') {
+            setPaint(layer.id, 'line-color', INK);
+          }
+          continue;
+        }
+        if (src === 'waterway' || id.includes('waterway') || id.includes('river')) {
+          if (type === 'line') {
+            setPaint(layer.id, 'line-color', WATER);
+          }
+          continue;
+        }
+
+        // 5) Buildings — warm inked paper silhouettes & 3D diorama blocks
+        if (src === 'building' || id.includes('building')) {
+          if (type === 'fill-extrusion') {
+            setPaint(layer.id, 'fill-extrusion-color', PAPER_DEEP);
+            setPaint(layer.id, 'fill-extrusion-opacity', 0.92);
+          } else if (type === 'fill') {
+            setPaint(layer.id, 'fill-color', '#e9dfca');
+            setPaint(layer.id, 'fill-outline-color', 'rgba(20, 25, 20, 0.55)');
+          }
+          continue;
+        }
+
+        // 6) Boundaries — crisp dashed ink
+        if (src === 'boundary' || id.includes('boundary')) {
+          if (type === 'line') {
+            setPaint(layer.id, 'line-color', 'rgba(20, 25, 20, 0.45)');
+          }
+          continue;
+        }
+
+        // 7) Roads & trails — hand-inked casings, gold arterials, blaze footpaths
+        if (src === 'transportation' || id.includes('road') || id.includes('highway') || id.includes('street') || id.includes('path') || id.includes('track') || id.includes('rail') || id.includes('bridge') || id.includes('tunnel')) {
+          if (type === 'line') {
+            const isCasing = id.includes('casing') || id.includes('outline');
+            const isPath = id.includes('path') || id.includes('foot') || id.includes('pedestrian') || id.includes('track') || id.includes('cycle');
+            const isRail = id.includes('rail') || id.includes('transit') || id.includes('tram');
+            const isMajor = id.includes('motorway') || id.includes('trunk') || id.includes('primary') || id.includes('highway');
+
+            if (isRail) {
+              setPaint(layer.id, 'line-color', 'rgba(20, 25, 20, 0.72)');
+            } else if (isCasing) {
+              setPaint(layer.id, 'line-color', INK);
+            } else if (isPath) {
+              setPaint(layer.id, 'line-color', BLAZE);
+              setPaint(layer.id, 'line-opacity', 0.85);
+            } else if (isMajor) {
+              setPaint(layer.id, 'line-color', id.includes('motorway') ? GOLD : ROAD_MAIN);
+            } else {
+              setPaint(layer.id, 'line-color', ROAD_SEC);
+            }
+          }
+          continue;
+        }
+
+        // 8) Typography — bold dark ink with crisp paper halo
+        if (type === 'symbol') {
+          setPaint(layer.id, 'text-color', INK);
+          setPaint(layer.id, 'text-halo-color', PAPER);
+          setPaint(layer.id, 'text-halo-width', 1.8);
+          if (id.includes('shield')) {
+            setLayout(layer.id, 'visibility', 'none');
+          }
+        }
+      }
+
+      // Add Bibo 3D inked building extrusion if style doesn't already include one
+      if (!map.getLayer('bibo-3d-buildings') && map.getSource('openmaptiles')) {
+        const labelLayerId = style.layers.find((l) => l.type === 'symbol' && l.layout?.['text-field'])?.id;
+        try {
+          map.addLayer(
+            {
+              id: 'bibo-3d-buildings',
+              source: 'openmaptiles',
+              'source-layer': 'building',
+              type: 'fill-extrusion',
+              minzoom: 14,
+              paint: {
+                'fill-extrusion-color': [
+                  'interpolate',
+                  ['linear'],
+                  ['coalesce', ['get', 'render_height'], 8],
+                  0, '#ece3cf',
+                  24, '#e0d3b6',
+                  60, '#d4c39e',
+                ],
+                'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+                'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+                'fill-extrusion-opacity': 0.9,
+              },
+            },
+            labelLayerId
+          );
+        } catch {}
+      }
+
+      // Live dashed blaze-orange bot trails layer
+      if (!map.getSource('bibo-bot-trails')) {
+        map.addSource('bibo-bot-trails', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        });
+        map.addLayer({
+          id: 'bibo-bot-trails-casing',
+          type: 'line',
+          source: 'bibo-bot-trails',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': INK,
+            'line-width': 6,
+            'line-opacity': 0.72,
+          },
+        });
+        map.addLayer({
+          id: 'bibo-bot-trails-dash',
+          type: 'line',
+          source: 'bibo-bot-trails',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': BLAZE,
+            'line-width': 3,
+            'line-dasharray': [2, 2],
+          },
+        });
+      }
+    }
+
+    map.on('style.load', applyBiboMapTheme);
 
     function haversineM(a, b) {
       const R = 6371000;
@@ -355,6 +575,22 @@
       }));
 
       bots = created;
+
+      // Draw crisp Bibo dashed blaze trails along each roaming bot's street route
+      const trailSource = map.getSource('bibo-bot-trails');
+      if (trailSource) {
+        trailSource.setData({
+          type: 'FeatureCollection',
+          features: bots
+            .filter((b) => b.path.length >= 2)
+            .map((b) => ({
+              type: 'Feature',
+              properties: {},
+              geometry: { type: 'LineString', coordinates: b.path },
+            })),
+        });
+      }
+
       lastMs = 0;
       rafId = requestAnimationFrame(tickBots);
     }
