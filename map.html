@@ -299,13 +299,13 @@
 <body>
   <div class="app-shell">
     <header>
-      <a class="brand" href="./index.html">BIBO<span class="stamp">MAP</span></a>
+      <a class="brand" href="./index.html?play=1" target="_top">BIBO<span class="stamp">MAP</span></a>
       <nav class="nav-btns" aria-label="Primary">
-        <a class="btn gold" href="./market.html">MARKET</a>
-        <a class="btn hide-sm" href="./stats.html">STATS</a>
-        <a class="btn hide-sm" href="./comics.html">COMICS</a>
-        <a class="btn hide-sm" href="./blog.html">BLOG</a>
-        <a class="btn primary" href="./index.html">← PLAY AR</a>
+        <a class="btn gold" href="./market.html" target="_top">MARKET</a>
+        <a class="btn hide-sm" href="./stats.html" target="_top">STATS</a>
+        <a class="btn hide-sm" href="./comics.html" target="_top">COMICS</a>
+        <a class="btn hide-sm" href="./blog.html" target="_top">BLOG</a>
+        <a id="btn-play-ar-top" class="btn primary" href="./index.html?play=1" target="_top">← PLAY AR</a>
       </nav>
     </header>
 
@@ -346,7 +346,7 @@
             <button id="btn-undo" class="btn" type="button" disabled>UNDO</button>
             <button id="btn-clear" class="btn" type="button" disabled>CLEAR</button>
             <button id="btn-copy-url" class="btn pine" type="button" disabled>COPY TRAIL LINK</button>
-            <a id="btn-launch-ar" class="btn primary" href="./index.html" style="pointer-events:none;opacity:0.45;">LAUNCH IN AR →</a>
+            <a id="btn-launch-ar" class="btn primary" href="./index.html?play=1" target="_top" style="pointer-events:none;opacity:0.45;">LAUNCH IN AR →</a>
           </div>
         </section>
       </div>
@@ -354,6 +354,16 @@
   </div>
 
   <script type="module">
+    const isEmbeddedHome = new URLSearchParams(location.search).get('embed') === '1';
+    const topPlayBtn = document.getElementById('btn-play-ar-top');
+    if (isEmbeddedHome && topPlayBtn) {
+      topPlayBtn.textContent = 'START AR →';
+      topPlayBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'bibo-enter-ar' }, location.origin);
+      });
+    }
+
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
     function showToast(msg) {

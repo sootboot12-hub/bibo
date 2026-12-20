@@ -491,7 +491,7 @@
             </aside>
 
             <div class="splash-bottom-meta">
-              <span id="splash-version-line" class="splash-version-line">v2.0.88</span>
+              <span id="splash-version-line" class="splash-version-line">v2.0.89</span>
               <span class="splash-meta-sep" aria-hidden="true">//</span>
               <a class="splash-contact-link" href="mailto:hello@bibo.run">HELLO@BIBO.RUN</a>
               <button id="btn-push-alerts" class="art-pack-link install-link" type="button" aria-label="Enable push notifications">ALERTS</button>
@@ -526,6 +526,28 @@
     <canvas id="poster-crumple-canvas" class="poster-crumple-canvas hidden" aria-hidden="true"></canvas>
   </div><!-- /#xr-overlay -->
 
+  <div id="map-home-overlay" style="position:fixed;inset:0;z-index:9999;background:#f4eee2;display:none;">
+    <iframe id="map-home-frame" title="bibo.run World Map" style="width:100%;height:100%;border:0;display:block;" allow="geolocation"></iframe>
+  </div>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const bypassMap = params.has('chapter') || params.has('trail') || params.get('play') === '1' || window.location.hash.includes('trail=');
+      if (bypassMap) return;
+      const overlay = document.getElementById('map-home-overlay');
+      const frame = document.getElementById('map-home-frame');
+      if (!overlay || !frame) return;
+      frame.src = './map.html?embed=1';
+      overlay.style.display = 'block';
+      window.addEventListener('message', (e) => {
+        if (e.origin !== window.location.origin) return;
+        if (e.data && e.data.type === 'bibo-enter-ar') {
+          overlay.style.display = 'none';
+          frame.src = 'about:blank';
+        }
+      });
+    })();
+  </script>
   <script type="module" src="./js/app.js?v=96"></script>
   <script type="module">
     import { getPushState, subscribePush, unsubscribePush } from './js/push.js?v=1';
