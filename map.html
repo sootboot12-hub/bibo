@@ -121,7 +121,7 @@
       text-align: center;
     }
 
-    /* Right-side action dock (Install App + AR) */
+    /* Right-side action dock (Install App + GPS Relocator + AR) */
     .action-dock {
       position: fixed;
       right: max(14px, env(safe-area-inset-right));
@@ -131,6 +131,36 @@
       flex-direction: column;
       align-items: flex-end;
       gap: 10px;
+    }
+    .action-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .gps-btn {
+      width: 48px;
+      height: 46px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--gold);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      cursor: pointer;
+    }
+    .gps-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .gps-btn[data-locating="1"] svg {
+      animation: gpsPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes gpsPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.84); opacity: 0.55; }
     }
     .install-app-btn {
       min-width: 148px;
@@ -214,7 +244,19 @@
 
   <div class="action-dock">
     <button id="install-app-btn" class="install-app-btn" type="button" aria-label="Install bibo.run app">＋ INSTALL APP</button>
-    <a id="ar-btn" class="ar-btn" href="./index.html?play=1" target="_top">AR →</a>
+    <div class="action-row">
+      <button id="gps-locate-btn" class="gps-btn" type="button" aria-label="Recenter on my GPS location" title="My location">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <line x1="12" y1="2" x2="12" y2="6" />
+          <line x1="12" y1="18" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="6" y2="12" />
+          <line x1="18" y1="12" x2="22" y2="12" />
+        </svg>
+      </button>
+      <a id="ar-btn" class="ar-btn" href="./index.html?play=1" target="_top">AR →</a>
+    </div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -699,25 +741,68 @@
       }
     }
 
-    map.once('load', () => {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const { longitude: lng, latitude: lat } = pos.coords;
-            placeUserPin(lng, lat);
-            map.flyTo({ center: [lng, lat], zoom: 15.5, speed: 1.6 });
-            spawnBots(lng, lat);
-          },
-          () => {
-            placeUserPin(139.7671, 35.6812);
+    let lastUserLngLat = null;
+    let lastBotOrigin = null;
+
+    function locateUser({ fly = true, announce = false } = {}) {
+      const gpsBtn = document.getElementById('gps-locate-btn');
+      if (!navigator.geolocation) {
+        if (lastUserLngLat && fly) {
+          map.flyTo({ center: lastUserLngLat, zoom: 16, pitch: 32, speed: 1.5 });
+        } else {
+          placeUserPin(139.7671, 35.6812);
+          if (!lastBotOrigin) {
+            lastBotOrigin = [139.7671, 35.6812];
             spawnBots(139.7671, 35.6812);
-          },
-          { enableHighAccuracy: true, timeout: 7000 }
-        );
-      } else {
-        placeUserPin(139.7671, 35.6812);
-        spawnBots(139.7671, 35.6812);
+          }
+        }
+        if (announce) showToast('GPS unavailable');
+        return;
       }
+
+      if (gpsBtn) gpsBtn.dataset.locating = '1';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (gpsBtn) delete gpsBtn.dataset.locating;
+          const { longitude: lng, latitude: lat } = pos.coords;
+          lastUserLngLat = [lng, lat];
+          placeUserPin(lng, lat);
+          if (fly) {
+            map.flyTo({ center: [lng, lat], zoom: 16, pitch: 32, speed: 1.6 });
+          }
+          if (!lastBotOrigin || haversineM(lastBotOrigin, [lng, lat]) > 2000) {
+            lastBotOrigin = [lng, lat];
+            spawnBots(lng, lat);
+          }
+          if (announce) showToast('Located!');
+        },
+        () => {
+          if (gpsBtn) delete gpsBtn.dataset.locating;
+          if (lastUserLngLat && fly) {
+            map.flyTo({ center: lastUserLngLat, zoom: 16, pitch: 32, speed: 1.5 });
+          } else if (!userMarker) {
+            placeUserPin(139.7671, 35.6812);
+            if (!lastBotOrigin) {
+              lastBotOrigin = [139.7671, 35.6812];
+              spawnBots(139.7671, 35.6812);
+            }
+          }
+          if (announce) showToast('Location permission needed');
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+      );
+    }
+
+    const gpsLocateBtn = document.getElementById('gps-locate-btn');
+    if (gpsLocateBtn) {
+      gpsLocateBtn.addEventListener('click', () => {
+        showToast('Locating...');
+        locateUser({ fly: true, announce: true });
+      });
+    }
+
+    map.once('load', () => {
+      locateUser({ fly: true, announce: false });
     });
   </script>
 </body>
