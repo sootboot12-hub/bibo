@@ -155,21 +155,13 @@ body.xr-active #yolo-canvas {
   justify-content: center;
   overflow-x: hidden;
   overflow-y: auto;
-  background:
-    radial-gradient(circle at 50% 24%, rgba(255, 253, 245, 0.72) 0%, rgba(244, 238, 226, 0) 64%),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(20, 25, 20, 0.015) 0px,
-      rgba(20, 25, 20, 0.015) 2px,
-      transparent 2px,
-      transparent 7px
-    ),
-    var(--paper);
-  /* Full-bleed edge-to-edge double vermilion + ink printed Missing Poster frame! */
-  box-shadow:
-    inset 0 0 0 3.5px var(--ink),
-    inset 0 0 0 10px var(--blaze),
-    inset 0 0 0 13.5px var(--ink);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, rgba(20, 25, 20, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 25, 20, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  /* Heavy brutalist poster frame */
+  box-shadow: inset 0 0 0 6px var(--ink);
   transform-origin: 50% 50%;
   will-change: transform, clip-path, opacity;
   contain: layout style;
@@ -211,7 +203,7 @@ body.xr-active #yolo-canvas {
   height: 100%;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.48;
+  opacity: 0.14;
 }
 
 .topo-trail-line {
@@ -272,14 +264,14 @@ body.xr-active #yolo-canvas {
 }
 
 .mascot-art {
-  width: 146px;
-  height: 146px;
+  width: 112px;
+  height: 112px;
   display: block;
 }
 
 .peek-top .mascot-art {
-  width: 136px;
-  height: 136px;
+  width: 104px;
+  height: 104px;
 }
 
 .mascot-inner.fx-squish {
@@ -415,14 +407,15 @@ body.xr-active #yolo-canvas {
 }
 
 .boop-counter {
-  display: inline-block;
-  padding: 5px 11px;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
   background: var(--gold);
-  border: var(--border);
-  border-radius: 6px;
-  box-shadow: var(--shadow-sm);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--ink);
@@ -503,12 +496,13 @@ body.xr-active #yolo-canvas {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 440px;
+  max-width: 430px;
   min-height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: max(22px, calc(env(safe-area-inset-top) + 16px)) 24px max(22px, calc(env(safe-area-inset-bottom) + 16px));
+  gap: 10px;
+  padding: max(18px, calc(env(safe-area-inset-top) + 14px)) 18px max(18px, calc(env(safe-area-inset-bottom) + 14px));
   pointer-events: none;
 }
 
@@ -519,44 +513,44 @@ body.xr-active #yolo-canvas {
 .splash-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .splash-top-right {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
 }
 
 .live-bibo-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
+  gap: 6px;
+  padding: 5px 10px;
   background: #fffdf8;
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 2px 0 var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .live-bibo-pill.pop {
-  transform: scale(1.12);
+  transform: scale(1.1);
 }
 
 .live-bibo-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--pine);
-  box-shadow: 0 0 0 2px rgba(31, 110, 67, 0.25);
+  box-shadow: 0 0 0 2px rgba(31, 110, 67, 0.28);
   animation: liveBiboPulse 1.8s ease-in-out infinite;
   flex-shrink: 0;
 }
@@ -564,83 +558,99 @@ body.xr-active #yolo-canvas {
 @keyframes liveBiboPulse {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 0 0 2px rgba(31, 110, 67, 0.25);
+    box-shadow: 0 0 0 2px rgba(31, 110, 67, 0.28);
   }
   50% {
-    transform: scale(1.22);
-    box-shadow: 0 0 0 5px rgba(31, 110, 67, 0.08);
+    transform: scale(1.2);
+    box-shadow: 0 0 0 4px rgba(31, 110, 67, 0.1);
   }
 }
 
 .field-tag {
-  display: inline-block;
-  padding: 4px 9px;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
   background: var(--ink);
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 2px 0 var(--blaze);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #ff2e17;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--paper);
+  color: var(--gold);
 }
 
 .splash-hero {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   text-align: center;
   margin: auto 0;
-  padding: 4px 0 6px;
+  gap: 12px;
   width: 100%;
 }
 
 .game-title {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  gap: 5px;
-  font-size: clamp(50px, 15.2vw, 76px);
+  gap: 6px;
   font-weight: 800;
-  line-height: 0.84;
-  letter-spacing: -0.05em;
+  line-height: 0.86;
   color: var(--ink);
+  width: 100%;
 }
 
 .title-lead {
   display: block;
+  font-size: clamp(34px, 10.6vw, 48px);
+  letter-spacing: 0.06em;
+  line-height: 0.92;
+  color: var(--ink);
+  text-transform: uppercase;
 }
 
 .title-stamp {
-  display: inline-block;
-  padding: 6px 24px 9px;
-  font-size: 1.14em;
-  line-height: 0.88;
-  letter-spacing: -0.03em;
-  background: #e52521;
+  display: block;
+  width: 100%;
+  padding: 10px 14px 12px;
+  font-size: clamp(60px, 18.5vw, 88px);
+  line-height: 0.84;
+  letter-spacing: 0.02em;
+  background: #ff2e17;
   color: #fffdf8;
   border: 4px solid var(--ink);
-  border-radius: 18px;
-  box-shadow: 0 8px 0 var(--ink);
-  transform: rotate(-2.8deg);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 var(--ink);
+  text-shadow: 4px 4px 0 var(--ink);
+  transform: none;
 }
 
-/* Framed Missing Poster Portrait of Bibo's Wife + Tiny Bibo Peeking in Corner */
+/* Unified Brutalist Poster Evidence Card (Portrait + Docked Bibo Tile + Reward Strip) */
+.poster-evidence-card {
+  width: 100%;
+  background: #fffdf8;
+  border: 4px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 var(--ink);
+  overflow: hidden;
+}
+
 .poster-portrait-stage {
   position: relative;
-  width: min(100%, clamp(188px, 31dvh, 268px));
-  margin: 14px auto 10px;
+  width: 100%;
+  margin: 0;
 }
 
 .poster-portrait-frame {
   width: 100%;
-  aspect-ratio: 1.18 / 1;
+  aspect-ratio: 1.48 / 1;
   background: #fffdf8;
-  border: 4px solid var(--ink);
-  border-radius: 16px;
-  box-shadow: 0 7px 0 var(--ink);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -649,34 +659,35 @@ body.xr-active #yolo-canvas {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 42%;
+  object-position: 50% 38%;
 }
 
 .trail-mark.poster-bibo-inset {
   position: absolute;
-  right: -14px;
-  bottom: -14px;
+  right: 0;
+  bottom: 0;
   margin: 0;
-  transform: rotate(3deg);
+  transform: none;
   cursor: pointer;
   z-index: 4;
 }
 
 .poster-please-bubble {
   position: absolute;
-  top: -19px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-4deg);
-  padding: 2px 7px;
-  background: #fffdf8;
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  box-shadow: 0 2px 0 var(--ink);
+  top: -22px;
+  right: 0;
+  left: auto;
+  transform: none;
+  padding: 3px 7px;
+  background: var(--ink);
+  color: #fffdf8;
+  border: 2.5px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #ff2e17;
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -686,35 +697,38 @@ body.xr-active #yolo-canvas {
   width: clamp(72px, 19vw, 88px);
   height: clamp(72px, 19vw, 88px);
   padding: 2px;
-  background: radial-gradient(circle at 50% 35%, #fffdf5 0%, #f4eee2 68%, #e7decb 100%);
-  border-radius: 18px;
-  border: 3px solid var(--ink);
-  box-shadow: 0 4px 0 var(--ink);
+  background: var(--gold);
+  border-radius: 0;
+  border: 0;
+  border-top: 4px solid var(--ink);
+  border-left: 4px solid var(--ink);
+  box-shadow: none;
   object-fit: cover;
 }
 
 .poster-reward-bar {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 5px 14px;
-  margin-top: 6px;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 10px;
+  margin-top: 0;
   background: var(--gold);
   color: var(--ink);
-  border: 2.5px solid var(--ink);
-  border-radius: 10px;
-  box-shadow: 0 4px 0 var(--ink);
+  border: 0;
+  border-top: 4px solid var(--ink);
+  border-radius: 0;
+  box-shadow: none;
   font-family: var(--font-mono);
   font-size: clamp(10.5px, 3vw, 12.5px);
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.07em;
   white-space: nowrap;
 }
 
 .poster-reward-bar .reward-star {
-  color: #e52521;
+  color: #ff2e17;
 }
 
 .splash-chain-pill {
@@ -750,18 +764,18 @@ body.xr-active #yolo-canvas {
   width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 14px;
+  align-items: stretch;
+  gap: 10px;
 }
 
 /* PC-only mobile availability notice on title screen */
 .pc-mobile-notice {
   width: 100%;
-  padding: 12px 14px;
+  padding: 10px 12px;
   background: #fffdf8;
-  border: 2.5px solid var(--ink);
-  border-radius: 14px;
-  box-shadow: 0 4px 0 var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--ink);
   text-align: left;
 }
 
@@ -770,7 +784,7 @@ body.xr-active #yolo-canvas {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .pc-notice-badge {
@@ -780,10 +794,10 @@ body.xr-active #yolo-canvas {
   padding: 3px 8px;
   background: var(--gold);
   color: var(--ink);
-  border: 2px solid var(--ink);
-  border-radius: 7px;
+  border: 2.5px solid var(--ink);
+  border-radius: 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.1;
@@ -791,25 +805,25 @@ body.xr-active #yolo-canvas {
 
 .pc-notice-copy {
   padding: 3px 9px;
-  background: var(--paper-deep);
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  border-radius: 7px;
-  box-shadow: 0 2px 0 var(--ink);
+  background: var(--ink);
+  color: #fffdf8;
+  border: 2.5px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #ff2e17;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   cursor: pointer;
   transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
 }
 
 .pc-notice-copy:hover {
-  background: var(--paper);
+  background: #ff2e17;
 }
 
 .pc-notice-copy:active {
-  transform: translateY(2px);
+  transform: translate(2px, 2px);
   box-shadow: 0 0 0 var(--ink);
 }
 
@@ -819,9 +833,9 @@ body.xr-active #yolo-canvas {
 }
 
 .pc-notice-text {
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--ink-soft);
 }
 
@@ -835,27 +849,28 @@ body.xr-active #yolo-canvas {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(18px, 2.8dvh, 26px) 26px;
-  background: #e52521;
+  padding: 12px 14px 12px 22px;
+  background: var(--ink);
   color: #fffdf8;
   border: 4px solid var(--ink);
-  border-radius: 22px;
-  box-shadow: 0 9px 0 var(--ink);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 #ff2e17;
   font-family: var(--font-display);
-  font-size: clamp(26px, 7.6vw, 34px);
+  font-size: clamp(26px, 7.8vw, 34px);
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+  transition: transform 0.07s ease, box-shadow 0.07s ease, background 0.12s ease;
 }
 
 .play-btn:hover {
-  background: #f02c28;
+  background: #1d241d;
 }
 
 .play-btn:active {
-  transform: translateY(6px);
-  box-shadow: 0 4px 0 var(--ink);
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 #ff2e17;
 }
 
 .play-btn:disabled {
@@ -868,52 +883,60 @@ body.xr-active #yolo-canvas {
   align-items: center;
   justify-content: center;
   width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: var(--ink);
+  height: 48px;
+  border-radius: 0;
+  background: #ff2e17;
   color: #fffdf8;
+  border: 3px solid #fffdf8;
   font-size: 28px;
+  font-weight: 800;
   line-height: 1;
 }
 
-/* Ultra-compact single-row inline icon buttons */
+/* Bold 3x2 blocky arcade navigation grid */
 .splash-icon-bar {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .splash-icon-btn {
   position: relative;
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  height: 36px;
-  padding: 3px 2px;
+  gap: 6px;
+  height: 40px;
+  padding: 0 8px;
   background: var(--paper-deep);
   color: var(--ink);
   text-decoration: none;
-  border: 1.5px solid var(--ink);
-  border-radius: 9px;
-  box-shadow: 0 2px 0 var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
   font-family: var(--font-mono);
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  transition: transform 0.07s ease, box-shadow 0.07s ease;
 }
 
 .splash-icon-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 0.5px 0 var(--ink);
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.splash-icon-btn.icon-games {
+  background: #ff2e17;
+  color: #fffdf8;
 }
 
 .splash-icon-btn.icon-market {
   background: var(--pine);
-  color: var(--paper);
+  color: #fffdf8;
 }
 
 .splash-icon-btn.icon-stats {
@@ -931,10 +954,16 @@ body.xr-active #yolo-canvas {
   color: var(--ink);
 }
 
+.splash-icon-btn.icon-art {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
 .splash-icon-btn .market-badge {
   position: absolute;
-  top: -6px;
-  right: -5px;
+  top: -7px;
+  right: -6px;
+  border-radius: 0;
 }
 
 .splash-bottom-meta {
@@ -942,9 +971,9 @@ body.xr-active #yolo-canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 2px 2px 0;
+  padding: 2px 0 0;
 }
 
 .splash-version-line {
@@ -2371,27 +2400,35 @@ body.xr-active #yolo-canvas {
 
 /* Compact phone viewport tuning so full-size poster always fits cleanly without scroll */
 @media (max-height: 700px) {
-  .game-title {
-    font-size: clamp(44px, 13.5vw, 60px);
+  .title-lead {
+    font-size: clamp(28px, 9vw, 38px);
   }
-  .poster-portrait-stage {
-    width: min(100%, 190px);
-    margin: 10px auto 6px;
+  .title-stamp {
+    font-size: clamp(50px, 15.5vw, 68px);
+    padding: 8px 12px 10px;
+  }
+  .poster-portrait-frame {
+    aspect-ratio: 1.72 / 1;
   }
   .hero-icon-art {
-    width: 66px;
-    height: 66px;
+    width: 64px;
+    height: 64px;
   }
   .splash-footer {
-    gap: 10px;
+    gap: 8px;
   }
   .play-btn {
-    padding: 15px 22px;
+    padding: 10px 12px 10px 18px;
+    font-size: clamp(22px, 6.8vw, 28px);
   }
   .play-arrow {
     width: 44px;
-    height: 44px;
+    height: 40px;
     font-size: 24px;
+  }
+  .splash-icon-btn {
+    height: 36px;
+    font-size: 10px;
   }
 }
 

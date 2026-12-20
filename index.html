@@ -33,7 +33,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
 
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=68" />
+  <link rel="stylesheet" href="./styles.css?v=69" />
 
   <script type="importmap">
     {
@@ -380,7 +380,7 @@
 
         <div class="splash-shell">
           <div class="splash-top">
-            <span id="splash-field-tag" class="field-tag poster-missing-tag">MISSING · BIBO.RUN</span>
+            <span id="splash-field-tag" class="field-tag poster-missing-tag">MISSING // BIBO.RUN</span>
             <div class="splash-top-right">
               <span id="boop-counter" class="boop-counter hidden">BOOPS ×0</span>
               <span id="live-bibo-pill" class="live-bibo-pill" aria-live="polite" title="Live Bibos online right now">
@@ -397,27 +397,29 @@
               <span class="title-stamp">WIFE</span>
             </h1>
 
-            <div class="poster-portrait-stage" data-nosnippet>
-              <div class="poster-portrait-frame">
-                <img
-                  class="poster-wife-photo"
-                  src="./assets/art/bibo-wife-portrait.jpg"
-                  alt="Missing poster portrait of Bibo's Wife waving with a golden bow and red scarf"
-                  width="512"
-                  height="512"
-                />
+            <div class="poster-evidence-card">
+              <div class="poster-portrait-stage" data-nosnippet>
+                <div class="poster-portrait-frame">
+                  <img
+                    class="poster-wife-photo"
+                    src="./assets/art/bibo-wife-portrait.jpg"
+                    alt="Missing poster portrait of Bibo's Wife waving with a golden bow and red scarf"
+                    width="512"
+                    height="512"
+                  />
+                </div>
+
+                <div id="hero-trail-mark" class="trail-mark poster-bibo-inset" role="button" aria-label="Tickle Bibo">
+                  <span class="poster-please-bubble" aria-hidden="true">NO EXCUSES.</span>
+                  <canvas id="hero-bibo-canvas" class="hero-icon-art" width="280" height="280" aria-label="Animated Bibo"></canvas>
+                </div>
               </div>
 
-              <div id="hero-trail-mark" class="trail-mark poster-bibo-inset" role="button" aria-label="Tickle Bibo">
-                <span class="poster-please-bubble" aria-hidden="true">PLEASE!</span>
-                <canvas id="hero-bibo-canvas" class="hero-icon-art" width="280" height="280" aria-label="Animated Bibo"></canvas>
+              <div class="poster-reward-bar" aria-label="Reward 1,000,000 dollars — Bring her back at bibo.run">
+                <span class="reward-star" aria-hidden="true">★</span>
+                <span>$1,000,000 REWARD · BRING HER BACK</span>
+                <span class="reward-star" aria-hidden="true">★</span>
               </div>
-            </div>
-
-            <div class="poster-reward-bar" aria-label="Reward 1,000,000 dollars — Help us at bibo.run">
-              <span class="reward-star" aria-hidden="true">★</span>
-              <span>REWARD: $1,000,000 · BIBO.RUN</span>
-              <span class="reward-star" aria-hidden="true">★</span>
             </div>
           </div>
 
@@ -428,56 +430,55 @@
             </button>
 
             <nav class="splash-icon-bar" aria-label="Explore bibo.run">
+              <a class="splash-icon-btn icon-games" href="./games/" title="Bibo Arcade Games" aria-label="Games">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <rect x="2.5" y="6.5" width="19" height="11" />
+                  <path d="M7.5 9.5v5M5 12h5M15.5 11h.01M18 13h.01" />
+                </svg>
+                <span>GAMES</span>
+              </a>
               <a class="splash-icon-btn icon-market" href="./market.html" title="Market" aria-label="Market">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M6 8h12l-1 12H7L6 8Z" />
-                  <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <path d="M5 8h14l-1 12H6L5 8Z" />
+                  <path d="M9 8V5h6v3" />
                 </svg>
                 <span>SHOP</span>
                 <span id="market-badge" class="market-badge hidden">0</span>
               </a>
               <a class="splash-icon-btn icon-stats" href="./stats.html" title="Stats" aria-label="Stats">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 19V11M12 19V5M19 19v-8" />
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true">
+                  <path d="M5 19v-8M12 19V5M19 19v-5" />
                 </svg>
                 <span>STATS</span>
               </a>
               <a class="splash-icon-btn icon-comics" href="./comics.html" title="Comics" aria-label="Comics">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
-                  <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 1.5v-16Z" />
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <path d="M4 4h8v16H4zM12 4h8v16h-8z" />
                 </svg>
                 <span>COMIC</span>
               </a>
               <a class="splash-icon-btn icon-blog" href="./blog.html" title="Blog" aria-label="Blog">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="4" y="4" width="16" height="16" rx="2.5" />
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" />
                   <path d="M8 9h8M8 13h8M8 17h5" />
                 </svg>
                 <span>BLOG</span>
               </a>
-              <a class="splash-icon-btn" href="./art.html" title="Art" aria-label="Art">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                  <circle cx="8.5" cy="9.5" r="1.6" />
+              <a class="splash-icon-btn icon-art" href="./art.html" title="Art" aria-label="Art">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" />
+                  <circle cx="8.5" cy="9.5" r="1.5" />
                   <path d="m21 16-5-5-7 7" />
                 </svg>
                 <span>ART</span>
-              </a>
-              <a class="splash-icon-btn" href="mailto:hello@bibo.run" title="Email hello@bibo.run" aria-label="Email hello@bibo.run">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
-                  <path d="m4 7 8 6 8-6" />
-                </svg>
-                <span>MAIL</span>
               </a>
             </nav>
 
             <aside id="pc-mobile-notice" class="pc-mobile-notice hidden" role="note" aria-label="Mobile availability notice">
               <div class="pc-notice-head">
                 <span class="pc-notice-badge">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                    <rect x="6" y="2.5" width="12" height="19" />
                     <line x1="10.5" y1="18" x2="13.5" y2="18" />
                   </svg>
                   ANDROID &amp; iOS
@@ -485,13 +486,14 @@
                 <button id="btn-copy-mobile-link" class="pc-notice-copy" type="button">COPY LINK</button>
               </div>
               <p class="pc-notice-text">
-                <strong>bibo.run</strong> works on <strong>Android</strong> &amp; <strong>iOS</strong> — open it on your phone to help Bibo find his wife in AR.
+                <strong>bibo.run</strong> runs live on <strong>Android</strong> &amp; <strong>iOS</strong> — open on your phone to hit the AR trail.
               </p>
             </aside>
 
             <div class="splash-bottom-meta">
-              <span id="splash-version-line" class="splash-version-line">v2.0.84</span>
-              <a class="art-pack-link market-link" href="./games/">★ GAMES</a>
+              <span id="splash-version-line" class="splash-version-line">v2.0.85</span>
+              <span class="splash-meta-sep" aria-hidden="true">//</span>
+              <a class="splash-contact-link" href="mailto:hello@bibo.run">HELLO@BIBO.RUN</a>
               <button id="btn-install-pwa" class="art-pack-link install-link hidden" type="button">＋ INSTALL</button>
             </div>
           </div>
