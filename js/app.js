@@ -26,7 +26,7 @@ import { OpticalFlowStabilizer } from './optical-flow.js?v=22';
 import { GroundPlaneVIO } from './visual-slam.js?v=5';
 import { createFrameProfiler } from './frame-profile.js?v=1';
 import { WeaponThrowAnimator } from './weapon-throw.js?v=1';
-import { playPosterCrumpleDrop, preloadPosterCrumple } from './poster-crumple.js?v=1';
+import { playPosterCrumpleDrop, preloadPosterCrumple } from './poster-crumple.js?v=2';
 import { YoloObstacleDetector, YOLO_MODELS } from './yolo-detector.js?v=71';
 import { DuoMatchmaker, SQUAD_COLORS, observeLiveBiboCount } from './duo-match.js?v=62';
 import {
@@ -270,6 +270,8 @@ class TrailApp {
     this._uploadingSnapshot = false;
     this._runSession = null;
     this._runTimerId = null;
+    this._isCrumpling = false;
+    this._crumpleStepFn = null;
 
     this._bindEvents();
     this._bindTitleEasterEggs();
@@ -490,6 +492,7 @@ class TrailApp {
       if (this._launchingRun) return;
       this._launchingRun = true;
       unlockAudio();
+      void preloadPosterCrumple();
       const label = this.dom.btnLaunchLive.querySelector('.cta-label');
       if (label) label.textContent = 'FINDING…';
       this.dom.btnLaunchLive.disabled = true;
@@ -545,11 +548,12 @@ class TrailApp {
       }
 
       document.body.classList.add('bibo-ar-running');
-      this._startLiveRunServices();
-      this._beginRunTelemetry();
 
       // Crumple the first-page Missing Poster into a garbage paper ball & drop it right over the live game!
+      // Defer heavy Supabase/telemetry startup until after the paper ball drops so the crumple runs at locked 60fps.
       await this._crumplePosterAndRevealGame();
+      this._startLiveRunServices();
+      this._beginRunTelemetry();
       this._launchingRun = false;
     });
 
@@ -1109,7 +1113,11 @@ class TrailApp {
 
   _tickTitleBiboAnim(now) {
     const splashVisible =
-      this.dom.splash && !this.dom.splash.classList.contains('hidden') && !document.hidden;
+      this.dom.splash &&
+      !this._isCrumpling &&
+      !this.dom.splash.classList.contains('hidden') &&
+      !this.dom.splash.classList.contains('is-crumpling') &&
+      !document.hidden;
     if (splashVisible) {
       const t = (now - this._titleAnimStartTs) / 1000;
       const heroCanvas = document.getElementById('hero-bibo-canvas');
@@ -2232,13 +2240,24 @@ class TrailApp {
 
   async _crumplePosterAndRevealGame() {
     document.body.classList.add('bibo-ar-running');
+    this._isCrumpling = true;
     try {
-      playPaperCrumpleDrop();
       await playPosterCrumpleDrop({
         splashEl: this.dom.splash,
         sheetEl: this.dom.posterSheet,
         foldEl: this.dom.posterFoldOverlay,
         canvasEl: this.dom.posterCrumpleCanvas,
+        registerFrameHook: (stepFn) => {
+          this._crumpleStepFn = stepFn;
+          return () => {
+            if (this._crumpleStepFn === stepFn) {
+              this._crumpleStepFn = null;
+            }
+          };
+        },
+        onStart: () => {
+          playPaperCrumpleDrop();
+        },
         onBallFormed: () => {
           if (this.ar && typeof this.ar.triggerBuddyCelebrate === 'function') {
             this.ar.triggerBuddyCelebrate();
@@ -2251,6 +2270,8 @@ class TrailApp {
     } catch {
       // Fallback: guarantee game reveal even if anything fails
     } finally {
+      this._isCrumpling = false;
+      this._crumpleStepFn = null;
       this._enterApp();
     }
   }
@@ -3072,11 +3093,16 @@ class TrailApp {
       const dt = Math.min((now - this._lastFrameTime) / 1000, 0.1);
       this._lastFrameTime = now;
 
+      if (this._crumpleStepFn) {
+        this._crumpleStepFn(now);
+      }
+
       // In Standard Camera Mode (iOS Safari, non-ARCore Android, or YOLO mode),
       // run Gyro-Guided Ground-Plane VIO so physical phone translation keeps Bibo anchored in space!
+      // Pause camera readback during the brief poster-crumple reveal so every frame stays locked at 60fps.
       let vioState = null;
       let trackingMs = null;
-      if (!xrFrame && this.sensors.cameraActive) {
+      if (!xrFrame && this.sensors.cameraActive && !this._isCrumpling) {
         if (this.sensors.hasOrientation && this.sensors.cameraQuaternion) {
           if (this._loadKlt) {
             this._loadKlt = false;

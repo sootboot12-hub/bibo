@@ -1,12 +1,13 @@
 // bibo.run — Physical Missing Poster Crumple-Into-Garbage-Ball & Drop Reveal
 // Wraps the full-size first-page Missing Poster inward with dynamic paper folds,
-// morphs seamlessly into the 4-frame hand-inked Nano Banana crumpled garbage paper ball,
+// crossfades smoothly through the 4-frame hand-inked Nano Banana crumpled garbage ball,
 // gives two tactile crunches, and drops it off-screen with gravity to reveal live Bibo & AR!
 
 const SHEET_URL = './assets/art/poster-crumple-ball.jpg?v=1';
 
 let _loadPromise = null;
 let _frames = null; // [frame0HalfFold, frame1Wad, frame2BallA, frame3BallB]
+let _shadowCanvas = null;
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -16,6 +17,23 @@ function loadImage(url) {
     img.onerror = reject;
     img.src = url;
   });
+}
+
+function getSoftShadowCanvas() {
+  if (_shadowCanvas) return _shadowCanvas;
+  const size = 96;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.08, size * 0.5, size * 0.5, size * 0.5);
+  grad.addColorStop(0, 'rgba(20, 25, 20, 0.36)');
+  grad.addColorStop(0.55, 'rgba(20, 25, 20, 0.16)');
+  grad.addColorStop(1, 'rgba(20, 25, 20, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  _shadowCanvas = c;
+  return c;
 }
 
 function isMagentaBg(r, g, b) {
@@ -142,24 +160,34 @@ function sliceCrumpleCell(img, col, row, cols = 2, rows = 2) {
   return out;
 }
 
+function yieldFrame() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /**
- * Preload & chroma-key the 2x2 crumpled paper ball sprite sheet right on page boot
- * so tapping FIND HER launches at 60fps with zero decode hitch!
+ * Preload & chroma-key the 2x2 crumpled paper ball sprite sheet right on page boot,
+ * yielding briefly between cells so boot never stutters and tapping FIND HER launches
+ * immediately at 60fps with decoded frames ready.
  */
 export function preloadPosterCrumple() {
   if (_frames) return Promise.resolve(_frames);
   if (_loadPromise) return _loadPromise;
   _loadPromise = loadImage(SHEET_URL)
-    .then((img) => {
-      _frames = [
-        sliceCrumpleCell(img, 0, 0, 2, 2),
-        sliceCrumpleCell(img, 1, 0, 2, 2),
-        sliceCrumpleCell(img, 0, 1, 2, 2),
-        sliceCrumpleCell(img, 1, 1, 2, 2),
-      ];
+    .then(async (img) => {
+      const f0 = sliceCrumpleCell(img, 0, 0, 2, 2);
+      await yieldFrame();
+      const f1 = sliceCrumpleCell(img, 1, 0, 2, 2);
+      await yieldFrame();
+      const f2 = sliceCrumpleCell(img, 0, 1, 2, 2);
+      await yieldFrame();
+      const f3 = sliceCrumpleCell(img, 1, 1, 2, 2);
+      _frames = [f0, f1, f2, f3];
       return _frames;
     })
-    .catch(() => null);
+    .catch(() => {
+      _loadPromise = null;
+      return null;
+    });
   return _loadPromise;
 }
 
@@ -233,38 +261,57 @@ function buildCrumpleClipPath(e) {
   return `polygon(${c1x}% ${c1y}%, ${m1x}% ${m1y}%, ${c2x}% ${c2y}%, ${m2x}% ${m2y}%, ${c3x}% ${c3y}%, ${m3x}% ${m3y}%, ${c4x}% ${c4y}%, ${m4x}% ${m4y}%)`;
 }
 
+function smoothstep(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 /**
  * Runs the physical 3-stage Missing Poster -> Crumpled Garbage Ball -> Gravity Drop animation
- * right over the live AR camera / Bibo stage (zero screen jump!).
+ * right over the live AR camera / WebXR Bibo stage.
+ *
+ * Uses a capped virtual animation clock anchored on the first painted frame and supports an
+ * external frame driver (`registerFrameHook`) so WebXR sessions (where `window.requestAnimationFrame`
+ * is paused/throttled by Chrome) animate at full native refresh rate and never skip the ball!
  */
-export function playPosterCrumpleDrop({
+export async function playPosterCrumpleDrop({
   splashEl,
   sheetEl,
   foldEl,
   canvasEl,
+  registerFrameHook = null,
+  onStart = null,
   onBallFormed = null,
   onRevealHud = null,
 }) {
   if (!splashEl || !sheetEl || !canvasEl) {
+    if (onStart) onStart();
     if (onBallFormed) onBallFormed();
     if (onRevealHud) onRevealHud();
     if (splashEl) splashEl.classList.add('hidden');
-    return Promise.resolve();
+    return;
   }
 
-  // Kick off preload if not already cached
-  preloadPosterCrumple();
+  // Wait briefly if preload is nearly finished so we never pop mid-animation
+  if (!_frames) {
+    await Promise.race([
+      preloadPosterCrumple(),
+      new Promise((resolve) => setTimeout(resolve, 220)),
+    ]);
+  }
 
   return new Promise((resolve) => {
     const W = Math.max(320, window.innerWidth || 390);
     const H = Math.max(480, window.innerHeight || 844);
     const minDim = Math.min(W, H);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Cap DPR at 1.5 for crisp paper edges with ~44% less fill-rate load on high-DPI phones
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     canvasEl.width = Math.round(W * dpr);
     canvasEl.height = Math.round(H * dpr);
     canvasEl.classList.remove('hidden');
     const ctx = canvasEl.getContext('2d');
+    const shadowSprite = getSoftShadowCanvas();
 
     splashEl.classList.add('is-crumpling');
 
@@ -276,19 +323,19 @@ export function playPosterCrumpleDrop({
     const spawnCrunchBurst = (cx, cy, radius, countScraps, countLines) => {
       for (let i = 0; i < countScraps; i++) {
         const ang = (i / countScraps) * Math.PI * 2 + (Math.random() - 0.5) * 0.65;
-        const spd = 140 + Math.random() * 230;
+        const spd = 140 + Math.random() * 220;
         scraps.push({
           x: cx + Math.cos(ang) * radius * 0.42,
           y: cy + Math.sin(ang) * radius * 0.42,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 90,
+          vy: Math.sin(ang) * spd - 95,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 15,
+          vrot: (Math.random() - 0.5) * 14,
           w: 7 + Math.random() * 8,
           h: 5 + Math.random() * 6,
           color: scrapPalette[i % scrapPalette.length],
           life: 0,
-          maxLife: 0.48 + Math.random() * 0.25,
+          maxLife: 0.5 + Math.random() * 0.25,
         });
       }
       for (let i = 0; i < countLines; i++) {
@@ -301,41 +348,61 @@ export function playPosterCrumpleDrop({
           len: 16 + Math.random() * 18,
           color: i % 3 === 0 ? '#ff4d1a' : '#141914',
           life: 0,
-          maxLife: 0.18,
+          maxLife: 0.2,
         });
       }
     };
 
-    const startTs = performance.now();
-    let lastTs = startTs;
-
-    // Stage timestamps (ms)
-    const T_WRAP_END = 265;
-    const T_CRUNCH1_END = 400;
-    const T_CRUNCH2_END = 545;
-    const T_MAX = 1320;
+    // Stage timestamps on capped animation clock (ms) — guaranteed never skipped!
+    const T_WRAP_END = 300;
+    const T_CRUNCH1_END = 470;
+    const T_CRUNCH2_END = 640;
+    const T_MAX = 1550;
+    const CROSSFADE_MS = 75;
 
     // Ball physics state (activated at T_CRUNCH2_END)
     const cx0 = W * 0.5;
     const cy0 = H * 0.49;
-    const ballBaseSize = Math.max(132, Math.min(182, minDim * 0.39));
+    const ballBaseSize = Math.max(138, Math.min(188, minDim * 0.41));
 
     let ballX = cx0;
     let ballY = cy0;
-    let ballVx = 58;
-    let ballVy = -310; // Brief Pixar anticipation pop before dropping!
-    const GRAVITY = 4900;
+    let ballVx = 62;
+    let ballVy = -350; // Crisp upward anticipation toss before gravity drop!
+    const GRAVITY = 3650;
     let ballRotDeg = -10;
-    const DROP_ROT_VEL = 640;
+    const DROP_ROT_VEL = 590;
 
+    let started = false;
+    let lastTs = null;
+    let elapsed = 0;
     let firedCrunch1 = false;
     let firedCrunch2 = false;
     let firedHud = false;
     let finished = false;
+    let unregisterHook = null;
+    let rafId = 0;
+    let safetyTimer = 0;
 
     const cleanup = () => {
       if (finished) return;
       finished = true;
+      if (unregisterHook) {
+        try {
+          unregisterHook();
+        } catch {
+          // ignore
+        }
+        unregisterHook = null;
+      }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        safetyTimer = 0;
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
       canvasEl.classList.add('hidden');
@@ -353,18 +420,24 @@ export function playPosterCrumpleDrop({
       resolve();
     };
 
-    const drawSprite = (frameIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha = 1) => {
+    // Fast pre-baked soft shadow + sprite draw (no CPU ctx.shadowBlur!)
+    const drawShadow = (x, y, drawSize, scaleX, scaleY, alpha = 1) => {
+      if (alpha <= 0.01) return;
+      const sw = drawSize * 1.06 * scaleX;
+      const sh = drawSize * 0.94 * scaleY;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
+      ctx.drawImage(shadowSprite, x - sw * 0.5, y - sh * 0.5 + drawSize * 0.08, sw, sh);
+      ctx.restore();
+    };
+
+    const drawSpriteOnly = (frameIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha = 1) => {
       if (alpha <= 0.005) return;
       ctx.save();
       ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
       ctx.translate(x, y);
       ctx.rotate((rotDeg * Math.PI) / 180);
       ctx.scale(scaleX, scaleY);
-
-      // Soft physical drop shadow behind crumpled ball
-      ctx.shadowColor = 'rgba(20, 25, 20, 0.34)';
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 10;
 
       if (_frames && _frames[frameIdx]) {
         ctx.drawImage(_frames[frameIdx], -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
@@ -374,11 +447,38 @@ export function playPosterCrumpleDrop({
       ctx.restore();
     };
 
-    const tick = (now) => {
+    const drawMorphedSprite = (fromIdx, toIdx, blend, x, y, drawSize, rotDeg, scaleX, scaleY, alpha = 1) => {
+      drawShadow(x, y, drawSize, scaleX, scaleY, alpha);
+      const b = smoothstep(blend);
+      if (fromIdx === toIdx || b >= 0.995) {
+        drawSpriteOnly(toIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha);
+      } else if (b <= 0.005) {
+        drawSpriteOnly(fromIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha);
+      } else {
+        drawSpriteOnly(fromIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha * (1 - b));
+        drawSpriteOnly(toIdx, x, y, drawSize, rotDeg, scaleX, scaleY, alpha * b);
+      }
+    };
+
+    const renderStep = (now) => {
       if (finished) return;
-      const elapsed = now - startTs;
-      const dt = Math.min(0.033, Math.max(0.004, (now - lastTs) / 1000));
-      lastTs = now;
+      const ts = typeof now === 'number' && Number.isFinite(now) ? now : performance.now();
+
+      let stepMs = 0;
+      if (!started) {
+        started = true;
+        lastTs = ts;
+        elapsed = 0;
+        if (onStart) onStart();
+      } else {
+        // Cap per-frame progression at 34ms (~30fps floor) so WebXR/camera hitches never skip stages!
+        const rawDtMs = ts - lastTs;
+        stepMs = rawDtMs > 0 ? Math.min(34, Math.max(4, rawDtMs)) : 16;
+        lastTs = ts;
+        elapsed += stepMs;
+      }
+
+      const frameDt = stepMs / 1000;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -386,91 +486,102 @@ export function playPosterCrumpleDrop({
       // --- STAGE 1: DOM Poster corners pull inward & crease into crumpled wad ---
       if (elapsed < T_WRAP_END) {
         const p = Math.min(1, elapsed / T_WRAP_END);
-        const e = p * p * (3 - 2 * p);
+        const e = smoothstep(p);
 
         const sx = 1 - 0.56 * e;
         const sy = 1 - 0.62 * e;
         const rotZ = -13 * e;
-        const rotX = 18 * Math.sin(p * Math.PI);
-        const rotY = -15 * Math.sin(p * Math.PI);
+        const rotX = 16 * Math.sin(p * Math.PI);
+        const rotY = -14 * Math.sin(p * Math.PI);
 
         sheetEl.style.clipPath = buildCrumpleClipPath(e);
-        sheetEl.style.borderRadius = `${Math.round(e * 34)}%`;
-        sheetEl.style.transform = `translate3d(0, ${Math.round(e * -12)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) rotateZ(${rotZ.toFixed(1)}deg) rotateX(${rotX.toFixed(1)}deg) rotateY(${rotY.toFixed(1)}deg)`;
+        sheetEl.style.transform = `translate3d(0, ${Math.round(e * -10)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) rotateZ(${rotZ.toFixed(1)}deg) rotateX(${rotX.toFixed(1)}deg) rotateY(${rotY.toFixed(1)}deg)`;
         if (foldEl) {
-          foldEl.style.opacity = String(Math.min(1, p * 1.6).toFixed(3));
+          foldEl.style.opacity = String(Math.min(1, p * 1.75).toFixed(3));
         }
 
-        // Seamless crossfade into Nano Banana Frame 0 (half-crumpled poster sheet) in final 42% of wrap
-        if (p > 0.56) {
-          const blend = Math.min(1, (p - 0.56) / 0.44);
-          const be = blend * blend * (3 - 2 * blend);
+        // Seamless crossfade into Frame 0 (half-crumpled poster) across final 52% of Stage 1
+        if (p > 0.48) {
+          const be = smoothstep((p - 0.48) / 0.52);
           sheetEl.style.opacity = String((1 - be).toFixed(3));
-          const size0 = minDim * (0.72 - 0.14 * be);
-          drawSprite(0, cx0, cy0 - 6, size0, -14 - 4 * be, 1 + 0.08 * (1 - be), 1 - 0.06 * (1 - be), be);
+          const size0 = minDim * (0.74 - 0.16 * be);
+          drawMorphedSprite(
+            0,
+            0,
+            1,
+            cx0,
+            cy0 - 6,
+            size0,
+            -13 - 5 * be,
+            1 + 0.06 * (1 - be),
+            1 - 0.05 * (1 - be),
+            be
+          );
         }
       } else {
-        // Hide DOM sheet completely once Canvas paper wad takes over
         if (sheetEl.style.opacity !== '0') {
           sheetEl.style.opacity = '0';
         }
 
-        // --- STAGE 2A: First Crunch -> Irregular Polygonal Paper Wad (Frame 1) ---
+        // --- STAGE 2A: First Crunch -> Crossfade Frame 0 -> Frame 1 (Paper Wad) ---
         if (elapsed < T_CRUNCH1_END) {
-          const u = Math.min(1, (elapsed - T_WRAP_END) / (T_CRUNCH1_END - T_WRAP_END));
+          const stageMs = elapsed - T_WRAP_END;
+          const u = Math.min(1, stageMs / (T_CRUNCH1_END - T_WRAP_END));
           if (!firedCrunch1) {
             firedCrunch1 = true;
             spawnCrunchBurst(cx0, cy0, minDim * 0.25, 6, 7);
           }
-          const size1 = minDim * (0.58 - 0.13 * u);
+          const size1 = minDim * (0.58 - 0.13 * smoothstep(u));
           const pulse = Math.sin(u * Math.PI);
-          const sx = 1 + 0.17 * pulse;
-          const sy = 1 - 0.15 * pulse;
-          const rot = -18 + 32 * u;
-          drawSprite(1, cx0, cy0, size1, rot, sx, sy, 1);
+          const sx = 1 + 0.16 * pulse;
+          const sy = 1 - 0.14 * pulse;
+          const rot = -18 + 32 * smoothstep(u);
+          const blend01 = Math.min(1, stageMs / CROSSFADE_MS);
+          drawMorphedSprite(0, 1, blend01, cx0, cy0, size1, rot, sx, sy, 1);
         }
-        // --- STAGE 2B: Second Tight Squeeze -> Compact Garbage Paper Ball (Frame 2) ---
+        // --- STAGE 2B: Second Tight Squeeze -> Crossfade Frame 1 -> Frame 2 (Compact Ball) ---
         else if (elapsed < T_CRUNCH2_END) {
-          const u = Math.min(1, (elapsed - T_CRUNCH1_END) / (T_CRUNCH2_END - T_CRUNCH1_END));
+          const stageMs = elapsed - T_CRUNCH1_END;
+          const u = Math.min(1, stageMs / (T_CRUNCH2_END - T_CRUNCH1_END));
           if (!firedCrunch2) {
             firedCrunch2 = true;
             spawnCrunchBurst(cx0, cy0, ballBaseSize * 0.62, 7, 9);
             if (onBallFormed) onBallFormed();
           }
-          const size2 = minDim * 0.45 + (ballBaseSize - minDim * 0.45) * (1 - (1 - u) * (1 - u));
+          const easeOut = 1 - (1 - u) * (1 - u);
+          const size2 = minDim * 0.45 + (ballBaseSize - minDim * 0.45) * easeOut;
           const pulse = Math.sin(u * Math.PI);
-          const sx = 1 - 0.18 * pulse;
-          const sy = 1 + 0.16 * pulse;
-          const rot = 14 - 24 * u;
-          drawSprite(2, cx0, cy0, size2, rot, sx, sy, 1);
+          const sx = 1 - 0.17 * pulse;
+          const sy = 1 + 0.15 * pulse;
+          const rot = 14 - 24 * smoothstep(u);
+          const blend12 = Math.min(1, stageMs / CROSSFADE_MS);
+          drawMorphedSprite(1, 2, blend12, cx0, cy0, size2, rot, sx, sy, 1);
         }
         // --- STAGE 3: Gravity Release Drop Off Bottom Edge -> Reveal Bibo & Game! ---
         else {
           const dropMs = elapsed - T_CRUNCH2_END;
-          if (!firedHud && dropMs >= 85) {
+          if (!firedHud && dropMs >= 95) {
             firedHud = true;
             if (onRevealHud) onRevealHud();
           }
 
-          ballVy += GRAVITY * dt;
-          ballX += ballVx * dt;
-          ballY += ballVy * dt;
-          ballRotDeg += DROP_ROT_VEL * dt;
+          ballVy += GRAVITY * frameDt;
+          ballX += ballVx * frameDt;
+          ballY += ballVy * frameDt;
+          ballRotDeg += DROP_ROT_VEL * frameDt;
 
-          const fallProg = Math.min(1, Math.max(0, (ballY - cy0) / Math.max(240, H * 0.62)));
-          const dropScale = 1 - 0.28 * fallProg;
-          // Stretch subtly along fall velocity as it accelerates downward!
-          const speedRatio = Math.min(1, Math.max(0, ballVy / 2200));
-          const sx = dropScale * (1 - 0.1 * speedRatio);
-          const sy = dropScale * (1 + 0.12 * speedRatio);
+          const fallProg = Math.min(1, Math.max(0, (ballY - cy0) / Math.max(240, H * 0.65)));
+          const dropScale = 1 - 0.24 * fallProg;
+          const speedRatio = Math.min(1, Math.max(0, ballVy / 2100));
+          const sx = dropScale * (1 - 0.09 * speedRatio);
+          const sy = dropScale * (1 + 0.11 * speedRatio);
 
-          // Draw subtle comic falling whoosh lines behind the plummeting garbage ball
-          if (ballVy > 180) {
+          if (ballVy > 160) {
             ctx.save();
             ctx.strokeStyle = 'rgba(244, 238, 226, 0.72)';
             ctx.lineWidth = 3;
             ctx.lineCap = 'round';
-            const streakLen = 24 + speedRatio * 48;
+            const streakLen = 22 + speedRatio * 46;
             for (const dx of [-ballBaseSize * 0.28, 0, ballBaseSize * 0.28]) {
               const topY = ballY - ballBaseSize * 0.42 - streakLen * (dx === 0 ? 1.15 : 0.78);
               const botY = ballY - ballBaseSize * 0.36;
@@ -482,9 +593,10 @@ export function playPosterCrumpleDrop({
             ctx.restore();
           }
 
-          // Alternate between Frame 2 & Frame 3 so the folded paper facets tumble in 3D!
-          const tumbleFrame = Math.floor(dropMs / 82) % 2 === 0 ? 2 : 3;
-          drawSprite(tumbleFrame, ballX, ballY, ballBaseSize, ballRotDeg, sx, sy, 1);
+          // Smoothly alternate between Frame 2 & Frame 3 as the ball tumbles!
+          const tumblePhase = (dropMs / 95) % 2;
+          const tumbleBlend = tumblePhase < 1 ? tumblePhase : 2 - tumblePhase;
+          drawMorphedSprite(2, 3, tumbleBlend, ballX, ballY, ballBaseSize, ballRotDeg, sx, sy, 1);
 
           if (ballY > H + ballBaseSize * 0.95) {
             cleanup();
@@ -496,7 +608,7 @@ export function playPosterCrumpleDrop({
       // Render & update comic crunch lines
       for (let i = lines.length - 1; i >= 0; i--) {
         const ln = lines[i];
-        ln.life += dt;
+        ln.life += frameDt;
         if (ln.life >= ln.maxLife) {
           lines.splice(i, 1);
           continue;
@@ -519,16 +631,16 @@ export function playPosterCrumpleDrop({
       // Render & update fluttering torn paper scraps
       for (let i = scraps.length - 1; i >= 0; i--) {
         const s = scraps[i];
-        s.life += dt;
+        s.life += frameDt;
         if (s.life >= s.maxLife) {
           scraps.splice(i, 1);
           continue;
         }
-        s.vy += 880 * dt;
+        s.vy += 880 * frameDt;
         s.vx *= 0.965;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.rot += s.vrot * dt;
+        s.x += s.vx * frameDt;
+        s.y += s.vy * frameDt;
+        s.rot += s.vrot * frameDt;
         const fade = 1 - s.life / s.maxLife;
 
         ctx.save();
@@ -551,11 +663,22 @@ export function playPosterCrumpleDrop({
 
       if (elapsed >= T_MAX) {
         cleanup();
-        return;
       }
-      requestAnimationFrame(tick);
     };
 
-    requestAnimationFrame(tick);
+    // Hard wall-clock safety net only in case the tab is backgrounded mid-animation
+    safetyTimer = setTimeout(cleanup, 3600);
+
+    if (typeof registerFrameHook === 'function') {
+      unregisterHook = registerFrameHook(renderStep);
+    } else {
+      const rafLoop = (ts) => {
+        renderStep(ts);
+        if (!finished) {
+          rafId = requestAnimationFrame(rafLoop);
+        }
+      };
+      rafId = requestAnimationFrame(rafLoop);
+    }
   });
 }
