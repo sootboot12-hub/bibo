@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff4d1a" />
+  <title>bibo.run — World 2D Map &amp; Trail Builder</title>
+  <meta name="description" content="Explore the whole world in a free, zero-API-key 2D MapLibre + OpenFreeMap trail builder for bibo.run." />
+  <link rel="icon" type="image/jpeg" href="./assets/art/bibo-app-icon.jpg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    :root {
+      --paper: #f4eee2;
+      --paper-deep: #e7decb;
+      --card: #fffaf0;
+      --ink: #141914;
+      --ink-soft: #434b42;
+      --blaze: #ff4d1a;
+      --gold: #f4b400;
+      --pine: #1f6e43;
+      --cobalt: #2155cd;
+      --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "Space Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-display);
+      overflow: hidden;
+    }
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+    }
+    header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+      background: var(--paper);
+      border-bottom: 3px solid var(--ink);
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 7px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .stamp {
+      font-size: 11px;
+      padding: 2px 7px;
+      background: var(--blaze);
+      color: var(--paper);
+      border: 2px solid var(--ink);
+      border-radius: 7px;
+      box-shadow: 0 2px 0 var(--ink);
+      transform: rotate(-3deg);
+    }
+    .nav-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 11px;
+      background: var(--paper-deep);
+      color: var(--ink);
+      text-decoration: none;
+      border: 2px solid var(--ink);
+      border-radius: 9px;
+      box-shadow: 0 2.5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+    .btn.primary { background: var(--blaze); color: #fff; }
+    .btn.gold { background: var(--gold); color: var(--ink); }
+    .btn.dark { background: var(--ink); color: var(--paper); }
+    .btn.pine { background: var(--pine); color: #fff; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Map area */
+    .map-stage {
+      flex: 1 1 auto;
+      position: relative;
+      overflow: hidden;
+    }
+    #world-map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      filter: sepia(0.08) saturate(1.06) contrast(1.02);
+    }
+
+    /* Floating Search + Style bar */
+    .top-controls {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .top-controls > * { pointer-events: auto; }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 2.5px solid var(--ink);
+      border-radius: 12px;
+      box-shadow: 0 4px 0 var(--ink);
+      padding: 4px 6px 4px 10px;
+      flex: 1 1 240px;
+      max-width: 400px;
+    }
+    .search-box input {
+      border: none;
+      background: transparent;
+      outline: none;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      width: 100%;
+    }
+    .search-box input::placeholder { color: var(--ink-soft); }
+
+    .style-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      padding: 7px 10px;
+      background: var(--card);
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      box-shadow: 0 3px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .pill.active {
+      background: var(--ink);
+      color: var(--gold);
+    }
+
+    /* Bottom Trail Builder Dock */
+    .dock {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 560px;
+      pointer-events: none;
+    }
+    .dock > * { pointer-events: auto; }
+    .city-strip {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .trail-card {
+      background: var(--card);
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      box-shadow: 0 5px 0 var(--ink);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .trail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .trail-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .trail-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-soft);
+    }
+    .trail-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Custom Markers */
+    .bibo-user-pin {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid var(--ink);
+      box-shadow: 0 3px 0 var(--ink), 0 0 0 6px rgba(255, 77, 26, 0.28);
+      overflow: hidden;
+      background: var(--gold);
+    }
+    .bibo-user-pin img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .bibo-stop-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--gold);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .bibo-stop-pin.first { background: var(--blaze); color: #fff; }
+    .bibo-stop-pin.last { background: var(--pine); color: #fff; }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      top: 72px;
+      transform: translateX(-50%);
+      background: var(--ink);
+      color: var(--gold);
+      border: 2px solid var(--gold);
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Move attribution slightly up on narrow screens */
+    .maplibregl-ctrl-attrib {
+      font-family: var(--font-mono) !important;
+      font-size: 10px !important;
+      background: rgba(244, 238, 226, 0.85) !important;
+    }
+    @media (max-width: 600px) {
+      .nav-btns .hide-sm { display: none; }
+      .brand { font-size: 19px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <a class="brand" href="./index.html">BIBO<span class="stamp">MAP</span></a>
+      <nav class="nav-btns" aria-label="Primary">
+        <a class="btn gold" href="./market.html">MARKET</a>
+        <a class="btn hide-sm" href="./stats.html">STATS</a>
+        <a class="btn hide-sm" href="./comics.html">COMICS</a>
+        <a class="btn hide-sm" href="./blog.html">BLOG</a>
+        <a class="btn primary" href="./index.html">← PLAY AR</a>
+      </nav>
+    </header>
+
+    <div class="map-stage">
+      <div id="world-map" role="application" aria-label="Interactive 2D world map"></div>
+
+      <div class="top-controls">
+        <form id="search-form" class="search-box" role="search">
+          <input id="search-input" type="search" placeholder="Search any city or park..." autocomplete="off" />
+          <button class="btn dark" type="submit">GO</button>
+        </form>
+        <button id="btn-locate" class="btn gold" type="button">◎ MY GPS</button>
+        <div class="style-pills" role="group" aria-label="Map style">
+          <button class="pill active" data-style="https://tiles.openfreemap.org/styles/liberty" type="button">LIBERTY</button>
+          <button class="pill" data-style="https://tiles.openfreemap.org/styles/positron" type="button">PAPER</button>
+          <button class="pill" data-style="https://tiles.openfreemap.org/styles/bright" type="button">BRIGHT</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <div class="dock">
+        <div class="city-strip">
+          <button class="pill" data-fly="139.7671,35.6812,13.5" type="button">TOKYO</button>
+          <button class="pill" data-fly="77.5946,12.9716,13" type="button">BENGALURU</button>
+          <button class="pill" data-fly="-122.4194,37.7749,13" type="button">SF</button>
+          <button class="pill" data-fly="-9.1393,38.7223,13.5" type="button">LISBON</button>
+          <button class="pill" data-fly="-97.7431,30.2672,13" type="button">AUSTIN</button>
+          <button class="pill" data-fly="-0.1276,51.5072,12.5" type="button">LONDON</button>
+        </div>
+
+        <section class="trail-card" aria-label="Trail Builder">
+          <div class="trail-head">
+            <span class="trail-title">Tap the map to drop trail stops (free · no API key)</span>
+            <span id="trail-meta" class="trail-meta">0 stops · 0 m</span>
+          </div>
+          <div class="trail-actions">
+            <button id="btn-undo" class="btn" type="button" disabled>UNDO</button>
+            <button id="btn-clear" class="btn" type="button" disabled>CLEAR</button>
+            <button id="btn-copy-url" class="btn pine" type="button" disabled>COPY TRAIL LINK</button>
+            <a id="btn-launch-ar" class="btn primary" href="./index.html" style="pointer-events:none;opacity:0.45;">LAUNCH IN AR →</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    }
+
+    const DEFAULT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+    let currentStyleUrl = DEFAULT_STYLE;
+
+    const map = new maplibregl.Map({
+      container: 'world-map',
+      style: DEFAULT_STYLE,
+      center: [20, 22],
+      zoom: 1.8,
+      attributionControl: true,
+    });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+
+    const stops = []; // [{ lat, lng }]
+    const stopMarkers = [];
+    let userMarker = null;
+    let currentRouteGeo = null;
+
+    const trailMeta = document.getElementById('trail-meta');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnClear = document.getElementById('btn-clear');
+    const btnCopyUrl = document.getElementById('btn-copy-url');
+    const btnLaunch = document.getElementById('btn-launch-ar');
+
+    function haversineM(a, b) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(b.lat - a.lat);
+      const dLng = toRad(b.lng - a.lng);
+      const s = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    }
+
+    function ensureRouteLayers() {
+      if (!map.getSource('bibo-route')) {
+        map.addSource('bibo-route', {
+          type: 'geojson',
+          data: currentRouteGeo || { type: 'FeatureCollection', features: [] },
+        });
+      }
+      if (!map.getLayer('bibo-route-outline')) {
+        map.addLayer({
+          id: 'bibo-route-outline',
+          type: 'line',
+          source: 'bibo-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#141914', 'line-width': 9 },
+        });
+      }
+      if (!map.getLayer('bibo-route-line')) {
+        map.addLayer({
+          id: 'bibo-route-line',
+          type: 'line',
+          source: 'bibo-route',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#f4b400',
+            'line-width': 5,
+            'line-dasharray': [1.8, 1.4],
+          },
+        });
+      }
+    }
+
+    map.on('load', ensureRouteLayers);
+    map.on('style.load', () => {
+      ensureRouteLayers();
+      if (currentRouteGeo && map.getSource('bibo-route')) {
+        map.getSource('bibo-route').setData(currentRouteGeo);
+      }
+    });
+
+    function buildTrailUrl() {
+      const encoded = stops.map((s) => `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`).join(';');
+      return `${location.origin}${location.pathname.replace(/map\.html$/, '')}?trail=${encodeURIComponent(encoded)}`;
+    }
+
+    function updateMarkersAndUi(distanceM = null) {
+      while (stopMarkers.length) stopMarkers.pop().remove();
+      stops.forEach((s, i) => {
+        const el = document.createElement('div');
+        el.className = 'bibo-stop-pin' + (i === 0 ? ' first' : i === stops.length - 1 ? ' last' : '');
+        el.textContent = String(i + 1);
+        const m = new maplibregl.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(map);
+        stopMarkers.push(m);
+      });
+
+      let dist = distanceM;
+      if (dist === null) {
+        dist = 0;
+        for (let i = 1; i < stops.length; i++) dist += haversineM(stops[i - 1], stops[i]);
+      }
+      const mins = Math.max(1, Math.round(dist / 80));
+      const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
+      trailMeta.textContent = stops.length >= 2
+        ? `${stops.length} stops · ${distLabel} · ~${mins} min walk`
+        : `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'} · ${distLabel}`;
+
+      btnUndo.disabled = stops.length === 0;
+      btnClear.disabled = stops.length === 0;
+      const ready = stops.length >= 2;
+      btnCopyUrl.disabled = !ready;
+      btnLaunch.style.pointerEvents = ready ? 'auto' : 'none';
+      btnLaunch.style.opacity = ready ? '1' : '0.45';
+      if (ready) btnLaunch.href = buildTrailUrl();
+    }
+
+    async function refreshRoute() {
+      if (stops.length < 2) {
+        currentRouteGeo = { type: 'FeatureCollection', features: [] };
+        if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
+        updateMarkersAndUi(0);
+        return;
+      }
+
+      // Immediate straight-line preview while fetching pedestrian OSRM route
+      const directCoords = stops.map((s) => [s.lng, s.lat]);
+      currentRouteGeo = {
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: directCoords },
+      };
+      if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
+      updateMarkersAndUi();
+
+      try {
+        const coordsParam = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+        const res = await fetch(
+          `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${coordsParam}?overview=full&geometries=geojson`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const route = data?.routes?.[0];
+        if (route?.geometry) {
+          currentRouteGeo = { type: 'Feature', geometry: route.geometry };
+          if (map.getSource('bibo-route')) map.getSource('bibo-route').setData(currentRouteGeo);
+          updateMarkersAndUi(route.distance);
+        }
+      } catch {
+        // Offline or OSRM unavailable: keep direct line fallback
+      }
+    }
+
+    map.on('click', (e) => {
+      if (stops.length >= 6) {
+        showToast('Max 6 stops per trail. Tap Undo or Clear.');
+        return;
+      }
+      stops.push({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+      refreshRoute();
+    });
+
+    btnUndo.addEventListener('click', () => {
+      stops.pop();
+      refreshRoute();
+    });
+
+    btnClear.addEventListener('click', () => {
+      stops.length = 0;
+      refreshRoute();
+      showToast('Trail cleared.');
+    });
+
+    btnCopyUrl.addEventListener('click', async () => {
+      const url = buildTrailUrl();
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Trail link copied!');
+      } catch {
+        prompt('Copy this trail link:', url);
+      }
+    });
+
+    // Style switcher
+    document.querySelectorAll('.style-pills .pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextStyle = btn.dataset.style;
+        if (!nextStyle || nextStyle === currentStyleUrl) return;
+        currentStyleUrl = nextStyle;
+        document.querySelectorAll('.style-pills .pill').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        map.setStyle(nextStyle);
+      });
+    });
+
+    // Quick-jump cities
+    document.querySelectorAll('[data-fly]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [lng, lat, zoom] = btn.dataset.fly.split(',').map(Number);
+        map.flyTo({ center: [lng, lat], zoom, speed: 1.4 });
+      });
+    });
+
+    // Search via OpenStreetMap Nominatim (free, zero API key)
+    document.getElementById('search-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = document.getElementById('search-input').value.trim();
+      if (!q) return;
+      showToast(`Searching "${q}"...`);
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+        const items = await res.json();
+        if (!items?.length) {
+          showToast('Place not found.');
+          return;
+        }
+        const hit = items[0];
+        map.flyTo({ center: [Number(hit.lon), Number(hit.lat)], zoom: 14, speed: 1.4 });
+        showToast(hit.display_name.split(',')[0]);
+      } catch {
+        showToast('Search unavailable right now.');
+      }
+    });
+
+    // Locate user via browser GPS
+    document.getElementById('btn-locate').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('GPS not supported in this browser.');
+        return;
+      }
+      showToast('Finding your location...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lng = pos.coords.longitude;
+          const lat = pos.coords.latitude;
+          if (!userMarker) {
+            const el = document.createElement('div');
+            el.className = 'bibo-user-pin';
+            const img = document.createElement('img');
+            img.src = './assets/art/bibo-app-icon.jpg';
+            img.alt = 'You';
+            el.appendChild(img);
+            userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+          } else {
+            userMarker.setLngLat([lng, lat]);
+          }
+          map.flyTo({ center: [lng, lat], zoom: 15.5, speed: 1.5 });
+          showToast('Located! Tap to drop trail stops.');
+        },
+        () => showToast('Location permission denied or unavailable.'),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // Precaches complete app shell (HTML, CSS, ALL JS ES modules, core sprites & Three.js)
 // so a freshly installed PWA boots cleanly offline, while bypassing live multiplayer & routing APIs.
 
-const CACHE_VERSION = 'bibo-run-v2.0.87';
+const CACHE_VERSION = 'bibo-run-v2.0.88';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const MEDIA_CACHE = `${CACHE_VERSION}-media`;
 
@@ -15,6 +15,7 @@ const PRECACHE_SHELL = [
   './games/arcade.js',
   './games/catalog.json',
   './market.html',
+  './map.html',
   './stats.html',
   './comics.html',
   './blog.html',
