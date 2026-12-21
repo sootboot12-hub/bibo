@@ -105,6 +105,34 @@
       background: var(--ink);
       margin-top: -1px;
     }
+    /* Dedicated Highest Peak Summit Pin (coexists with GPS, dropped pins & peers) */
+    .peak-pin {
+      position: relative;
+      cursor: pointer;
+    }
+    .peak-pin-head {
+      width: 34px;
+      height: 34px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .peak-pin.focused .peak-pin-head {
+      background: var(--ink);
+      color: var(--gold);
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .peak-pin .pin-label {
+      background: var(--ink);
+      color: var(--gold);
+      border: 1.5px solid var(--gold);
+    }
     @keyframes pinDrop {
       0% { transform: translateY(-16px) scale(0.82); opacity: 0; }
       100% { transform: translateY(0) scale(1); opacity: 1; }
@@ -1074,7 +1102,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.107</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.108</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1879,7 +1907,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.107</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.108</span>
     </div>
   </div>
 
@@ -1991,8 +2019,8 @@
       findHighestPeakInArea,
       formatElevationM,
       formatPeakDistance,
-    } from './js/peak-finder.js?v=107';
-    import { findClosestRouteAStar } from './js/astar-router.js?v=107';
+    } from './js/peak-finder.js?v=108';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=108';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -3167,7 +3195,12 @@
     let areaHighestPeak = null;
     let lastPeakQueryLngLat = null;
     let peakQuerySeq = 0;
+    let activePeakOverlay = null;
     let activePeakRoute = null;
+    let activePeakRouteOrigin = null;
+    let peakMarker = null;
+    let peakPinEl = null;
+    let peakPinLabelEl = null;
     let peakRouteSeq = 0;
     let findPeakBusy = false;
     let pendingFindPeakAction = false;
@@ -3306,16 +3339,93 @@
       } catch {}
     }
 
+    function focusPeakSummit(peak, { fly = false } = {}) {
+      if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
+      clearPointPin({ resetFocus: false });
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      closeWalletCard();
+      const displayName = peak.name || 'Area Peak';
+      const eleText = formatElevationM(peak.ele);
+      focusState = {
+        type: 'point',
+        lng: peak.lng,
+        lat: peak.lat,
+        label: `${displayName} (${eleText})`,
+        sharedBy: null,
+        source: 'peak',
+      };
+      syncFocusVisuals();
+      if (fly) map.flyTo({ center: [peak.lng, peak.lat], zoom: 14, speed: 1.5 });
+    }
+
+    function placePeakMarker(peak) {
+      if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
+      const displayName = peak.name || 'Area Peak';
+      const eleText = formatElevationM(peak.ele);
+      const labelText = `${displayName} (${eleText})`;
+      if (!peakMarker) {
+        const el = document.createElement('div');
+        el.className = 'peak-pin';
+        peakPinEl = el;
+        const inner = document.createElement('div');
+        inner.className = 'point-pin-inner';
+        peakPinLabelEl = document.createElement('span');
+        peakPinLabelEl.className = 'pin-label';
+        const head = document.createElement('div');
+        head.className = 'peak-pin-head';
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', '18');
+        svg.setAttribute('height', '18');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'currentColor');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', 'M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z');
+        svg.appendChild(path);
+        head.appendChild(svg);
+        const stem = document.createElement('span');
+        stem.className = 'point-pin-stem';
+        inner.append(peakPinLabelEl, head, stem);
+        el.appendChild(inner);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (activePeakOverlay) {
+            focusPeakSummit(activePeakOverlay, { fly: false });
+            showToast(`Selected peak: ${activePeakOverlay.name || 'Area Peak'}`);
+          }
+        });
+        peakMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([peak.lng, peak.lat])
+          .addTo(map);
+      } else {
+        peakMarker.setLngLat([peak.lng, peak.lat]);
+      }
+      if (peakPinLabelEl) peakPinLabelEl.textContent = labelText;
+    }
+
     function clearPeakRoute() {
       peakRouteSeq += 1;
+      activePeakOverlay = null;
       activePeakRoute = null;
+      activePeakRouteOrigin = null;
+      if (peakMarker) {
+        peakMarker.remove();
+        peakMarker = null;
+        peakPinEl = null;
+        peakPinLabelEl = null;
+      }
       try {
         const src = map.getSource?.(PEAK_ROUTE_SOURCE);
         if (src?.setData) {
           src.setData({ type: 'FeatureCollection', features: [] });
         }
       } catch {}
-      renderFindPeakButton();
+      if (focusState.type === 'point' && focusState.source === 'peak') {
+        focusState = { type: 'self' };
+      }
+      syncFocusVisuals();
     }
 
     function fitMapToCoords(coords) {
@@ -3345,27 +3455,28 @@
 
     function renderFindPeakButton() {
       if (!findPeakBtn) return;
-      const isPeakFocused = focusState.type === 'point' && focusState.source === 'peak';
-      const hasRoute = Boolean(activePeakRoute && isPeakFocused);
-      findPeakBtn.classList.toggle('active', isPeakFocused);
+      const peakActive = Boolean(activePeakOverlay);
+      const shownPeak = activePeakOverlay || areaHighestPeak;
+      const hasRoute = Boolean(activePeakRoute && peakActive);
+      findPeakBtn.classList.toggle('active', peakActive);
       if (findPeakBusy) findPeakBtn.dataset.busy = '1';
       else delete findPeakBtn.dataset.busy;
 
       if (clearPeakRouteBtn) {
-        clearPeakRouteBtn.classList.toggle('hidden', !isPeakFocused);
+        clearPeakRouteBtn.classList.toggle('hidden', !peakActive);
       }
 
       if (findPeakBusy) {
-        if (findPeakTitle) findPeakTitle.textContent = areaHighestPeak ? 'A* ROUTING...' : 'FINDING PEAK...';
+        if (findPeakTitle) findPeakTitle.textContent = shownPeak ? 'A* ROUTING...' : 'FINDING PEAK...';
         if (findPeakSub) {
-          findPeakSub.textContent = areaHighestPeak
-            ? `${areaHighestPeak.name || 'Area Peak'} · ${formatElevationM(areaHighestPeak.ele)}`
+          findPeakSub.textContent = shownPeak
+            ? `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`
             : 'SCANNING AREA...';
         }
         return;
       }
 
-      if (!areaHighestPeak) {
+      if (!shownPeak) {
         if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
         if (findPeakSub) findPeakSub.textContent = 'HIGHEST IN 5 KM';
         findPeakBtn.title = 'Find highest peak within 5 km & closest A* route';
@@ -3373,12 +3484,12 @@
         return;
       }
 
-      const displayName = areaHighestPeak.name || 'Area Peak';
-      const eleText = formatElevationM(areaHighestPeak.ele);
+      const displayName = shownPeak.name || 'Area Peak';
+      const eleText = formatElevationM(shownPeak.ele);
       const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
       const distM = refLngLat
-        ? haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat])
-        : areaHighestPeak.distM;
+        ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat])
+        : shownPeak.distM;
       const distText = formatPeakDistance(distM);
 
       if (hasRoute) {
@@ -3389,6 +3500,9 @@
             ? `${distText} · ${routeDist} A*`
             : `${routeDist} · A* ROUTE`;
         }
+      } else if (peakActive) {
+        if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
+        if (findPeakSub) findPeakSub.textContent = distText ? `${distText} AWAY · TAP TO FIT` : 'PEAK ACTIVE';
       } else {
         if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
         if (findPeakSub) {
@@ -3405,6 +3519,10 @@
 
     async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
+      // Keep active peak ring & distance synced with live GPS movement without removing peak or route
+      if (activePeakOverlay) {
+        renderPeakRouteOnMap(activePeakRoute, [lng, lat], [activePeakOverlay.lng, activePeakOverlay.lat]);
+      }
       const stillInRadius = Boolean(
         areaHighestPeak &&
         haversineM([lng, lat], [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
@@ -3448,6 +3566,21 @@
         return;
       }
 
+      // If this peak & A* route are already active and user hasn't moved >150m, smoothly re-focus & re-frame
+      if (
+        activePeakOverlay &&
+        activePeakRoute &&
+        activePeakRouteOrigin &&
+        haversineM(refLngLat, activePeakRouteOrigin) <= 150 &&
+        haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]) <= PEAK_RADIUS_M
+      ) {
+        placePeakMarker(activePeakOverlay);
+        focusPeakSummit(activePeakOverlay, { fly: false });
+        renderPeakRouteOnMap(activePeakRoute, refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]);
+        fitMapToCoords([refLngLat, ...activePeakRoute.coords, [activePeakOverlay.lng, activePeakOverlay.lat]]);
+        return;
+      }
+
       findPeakBusy = true;
       renderFindPeakButton();
       try {
@@ -3466,11 +3599,9 @@
         const displayName = peak.name || 'Area Peak';
         const eleText = formatElevationM(peak.ele);
         const airDistText = formatPeakDistance(haversineM(refLngLat, [peak.lng, peak.lat]));
-        focusPoint(peak.lng, peak.lat, {
-          label: `${displayName} (${eleText})`,
-          fly: false,
-          source: 'peak',
-        });
+        activePeakOverlay = peak;
+        placePeakMarker(peak);
+        focusPeakSummit(peak, { fly: false });
 
         const seq = ++peakRouteSeq;
         renderFindPeakButton();
@@ -3478,6 +3609,7 @@
         if (seq !== peakRouteSeq) return;
 
         activePeakRoute = route;
+        activePeakRouteOrigin = [refLngLat[0], refLngLat[1]];
         renderPeakRouteOnMap(route, refLngLat, [peak.lng, peak.lat]);
 
         if (route?.coords?.length >= 2) {
@@ -3503,7 +3635,6 @@
     if (clearPeakRouteBtn) {
       clearPeakRouteBtn.addEventListener('click', () => {
         clearPeakRoute();
-        clearPointPin({ resetFocus: true });
         showToast('Peak route cleared');
       });
     }
@@ -3511,6 +3642,9 @@
     function syncFocusVisuals() {
       if (userPinEl) {
         userPinEl.classList.toggle('focused', focusState.type === 'self');
+      }
+      if (peakPinEl) {
+        peakPinEl.classList.toggle('focused', focusState.type === 'point' && focusState.source === 'peak');
       }
       for (const [id, entry] of peerMarkers.entries()) {
         entry.el.classList.toggle('focused', focusState.type === 'peer' && focusState.peerId === id);
@@ -3738,8 +3872,7 @@
         pointMarker = null;
         pointPinLabelEl = null;
       }
-      clearPeakRoute();
-      if (resetFocus && focusState.type === 'point') {
+      if (resetFocus && focusState.type === 'point' && focusState.source !== 'peak') {
         focusState = { type: 'self' };
         syncFocusVisuals();
       }
@@ -3776,7 +3909,6 @@
 
     function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false, zoom = null, source = null } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
-      if (source !== 'peak') clearPeakRoute();
       closePlayerCard({ resetFocus: false });
       closeShareCard();
       closeWalletCard();
