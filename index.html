@@ -527,6 +527,10 @@
   </div><!-- /#xr-overlay -->
 
   <div id="map-home-overlay" style="position:fixed;inset:0;z-index:9999;background:#f4eee2;display:none;">
+    <div id="map-boot-cover" aria-hidden="true" style="position:absolute;inset:0;z-index:2;background:#f4eee2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#141914;transition:opacity .22s ease;">
+      <div style="width:68px;height:68px;background:#ff4d1a;border:3px solid #141914;border-radius:6px;box-shadow:0 5px 0 #141914;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#fff;">B</div>
+      <div style="padding:4px 10px;background:#f4b400;border:2.5px solid #141914;border-radius:3px;box-shadow:0 3px 0 #141914;font-size:11px;font-weight:700;letter-spacing:.08em;">LOADING BIBO.RUN...</div>
+    </div>
     <iframe id="map-home-frame" title="bibo.run World Map" style="width:100%;height:100%;border:0;display:block;" allow="geolocation; web-share; clipboard-write"></iframe>
   </div>
   <script>
@@ -543,7 +547,17 @@
       if (bypassMap) return;
       const overlay = document.getElementById('map-home-overlay');
       const frame = document.getElementById('map-home-frame');
+      const bootCover = document.getElementById('map-boot-cover');
       if (!overlay || !frame) return;
+      const hideBootCover = () => {
+        if (!bootCover || bootCover.dataset.gone === '1') return;
+        bootCover.dataset.gone = '1';
+        bootCover.style.opacity = '0';
+        bootCover.style.pointerEvents = 'none';
+        setTimeout(() => { bootCover.style.display = 'none'; }, 240);
+      };
+      frame.addEventListener('load', () => setTimeout(hideBootCover, 180));
+      setTimeout(hideBootCover, 2200);
       const mapParams = new URLSearchParams({ embed: '1' });
       for (const key of ['lat', 'lng', 'label', 'by', 'focus']) {
         const val = params.get(key);
@@ -570,7 +584,9 @@
       });
       window.addEventListener('message', async (e) => {
         if (e.origin !== window.location.origin) return;
-        if (e.data && e.data.type === 'bibo-enter-ar') {
+        if (e.data && e.data.type === 'bibo-loader-ready') {
+          hideBootCover();
+        } else if (e.data && e.data.type === 'bibo-enter-ar') {
           overlay.style.display = 'none';
           frame.src = 'about:blank';
         } else if (e.data && e.data.type === 'bibo-install-app') {
