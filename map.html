@@ -154,6 +154,20 @@
       pointer-events: auto;
       flex-wrap: wrap;
     }
+    .version-chip {
+      padding: 3px 6px;
+      background: rgba(244, 238, 226, 0.88);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
+      border-radius: 2px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      opacity: 0.82;
+      pointer-events: none;
+      white-space: nowrap;
+    }
     .hud-btn {
       position: relative;
       padding: 8px 10px;
@@ -886,6 +900,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.98</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1676,7 +1691,7 @@
 
   <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
 
-  <!-- Top HUD: single compact button (no duplicate tab buttons) -->
+  <!-- Top HUD: single compact button + subtle version chip -->
   <div class="top-bar">
     <div class="top-group">
       <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
@@ -1685,6 +1700,7 @@
         <span id="badge-total" class="badge hidden">0</span>
       </button>
     </div>
+    <span id="app-version" class="version-chip" aria-label="App version">v2.0.98</span>
   </div>
 
   <!-- Social Drawer: Friends / Requests / Chat / Spam (Non-Friends Inbox) -->
