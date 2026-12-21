@@ -3,7 +3,7 @@
 // vector tiles along the start->goal corridor and runs A* with an admissible
 // Haversine heuristic to find the shortest real road/path route to the peak.
 
-import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js';
+import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js?v=107';
 
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';

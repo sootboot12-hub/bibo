@@ -1074,7 +1074,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.106</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.107</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1879,7 +1879,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.106</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.107</span>
     </div>
   </div>
 
@@ -1991,8 +1991,8 @@
       findHighestPeakInArea,
       formatElevationM,
       formatPeakDistance,
-    } from './js/peak-finder.js';
-    import { findClosestRouteAStar } from './js/astar-router.js';
+    } from './js/peak-finder.js?v=107';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=107';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -3162,6 +3162,8 @@
     const clearPeakRouteBtn = document.getElementById('btn-clear-peak-route');
 
     const PEAK_ROUTE_SOURCE = 'bibo-peak-route';
+    const PEAK_RADIUS_KM = 5;
+    const PEAK_RADIUS_M = PEAK_RADIUS_KM * 1000;
     let areaHighestPeak = null;
     let lastPeakQueryLngLat = null;
     let peakQuerySeq = 0;
@@ -3170,8 +3172,29 @@
     let findPeakBusy = false;
     let pendingFindPeakAction = false;
 
+    function buildCircleRingCoords(centerLngLat, radiusM, steps = 72) {
+      const [lng, lat] = centerLngLat;
+      const latRad = (lat * Math.PI) / 180;
+      const dLat = (radiusM / 6371000) * (180 / Math.PI);
+      const dLng = dLat / Math.max(0.15, Math.cos(latRad));
+      const ring = [];
+      for (let i = 0; i <= steps; i++) {
+        const theta = (i / steps) * Math.PI * 2;
+        ring.push([lng + Math.cos(theta) * dLng, lat + Math.sin(theta) * dLat]);
+      }
+      return ring;
+    }
+
     function buildPeakRouteGeoJson(route, startLngLat, goalLngLat) {
       const features = [];
+      if (startLngLat) {
+        const ring = buildCircleRingCoords(startLngLat, PEAK_RADIUS_M);
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'radius' },
+          geometry: { type: 'Polygon', coordinates: [ring] },
+        });
+      }
       if (route?.coords?.length >= 2) {
         features.push({
           type: 'Feature',
@@ -3211,6 +3234,29 @@
           map.addSource?.(PEAK_ROUTE_SOURCE, {
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-radius-fill')) {
+          map.addLayer?.({
+            id: 'bibo-peak-radius-fill',
+            type: 'fill',
+            source: PEAK_ROUTE_SOURCE,
+            filter: ['==', ['get', 'kind'], 'radius'],
+            paint: { 'fill-color': '#f4b400', 'fill-opacity': 0.06 },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-radius-line')) {
+          map.addLayer?.({
+            id: 'bibo-peak-radius-line',
+            type: 'line',
+            source: PEAK_ROUTE_SOURCE,
+            filter: ['==', ['get', 'kind'], 'radius'],
+            paint: {
+              'line-color': '#141914',
+              'line-width': 2,
+              'line-opacity': 0.45,
+              'line-dasharray': [3, 3],
+            },
           });
         }
         if (!map.getLayer?.('bibo-peak-route-casing')) {
@@ -3338,10 +3384,18 @@
       if (hasRoute) {
         const routeDist = formatPeakDistance(activePeakRoute.distanceM);
         if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
-        if (findPeakSub) findPeakSub.textContent = `${routeDist} · A* ROUTE`;
+        if (findPeakSub) {
+          findPeakSub.textContent = distText
+            ? `${distText} · ${routeDist} A*`
+            : `${routeDist} · A* ROUTE`;
+        }
       } else {
         if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
-        if (findPeakSub) findPeakSub.textContent = `${displayName} · ${eleText}`;
+        if (findPeakSub) {
+          findPeakSub.textContent = distText
+            ? `${displayName} · ${eleText} (${distText})`
+            : `${displayName} · ${eleText}`;
+        }
       }
 
       const aria = `Find peak: ${displayName} (${eleText}${distText ? `, ${distText} away` : ''}) with closest A* route`;
@@ -3351,7 +3405,11 @@
 
     async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
-      if (!force && lastPeakQueryLngLat && haversineM(lastPeakQueryLngLat, [lng, lat]) < 1000 && areaHighestPeak) {
+      const stillInRadius = Boolean(
+        areaHighestPeak &&
+        haversineM([lng, lat], [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
+      );
+      if (!force && stillInRadius && lastPeakQueryLngLat && haversineM(lastPeakQueryLngLat, [lng, lat]) < 1000) {
         renderFindPeakButton();
         return areaHighestPeak;
       }
@@ -3359,19 +3417,20 @@
       const seq = ++peakQuerySeq;
       try {
         const peak = await findHighestPeakInArea(lng, lat, {
-          radiusKm: 5,
-          fallbackRadiusKm: 5,
+          radiusKm: PEAK_RADIUS_KM,
+          fallbackRadiusKm: PEAK_RADIUS_KM,
         });
         if (seq !== peakQuerySeq) return areaHighestPeak;
-        areaHighestPeak = peak;
+        areaHighestPeak =
+          peak && haversineM([lng, lat], [peak.lng, peak.lat]) <= PEAK_RADIUS_M ? peak : null;
         renderFindPeakButton();
         syncFocusVisuals();
         if (pendingFindPeakAction) {
           pendingFindPeakAction = false;
-          if (peak) activateFindPeakAndRoute();
+          if (areaHighestPeak) activateFindPeakAndRoute();
           else showToast('No peak found within 5 km');
         }
-        return peak;
+        return areaHighestPeak;
       } catch {
         return null;
       }
@@ -3392,7 +3451,10 @@
       findPeakBusy = true;
       renderFindPeakButton();
       try {
-        let peak = areaHighestPeak;
+        let peak =
+          areaHighestPeak && haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
+            ? areaHighestPeak
+            : null;
         if (!peak) {
           peak = await refreshAreaHighestPeak(refLngLat[0], refLngLat[1], { force: true });
         }
@@ -3403,6 +3465,7 @@
 
         const displayName = peak.name || 'Area Peak';
         const eleText = formatElevationM(peak.ele);
+        const airDistText = formatPeakDistance(haversineM(refLngLat, [peak.lng, peak.lat]));
         focusPoint(peak.lng, peak.lat, {
           label: `${displayName} (${eleText})`,
           fly: false,
@@ -3420,11 +3483,10 @@
         if (route?.coords?.length >= 2) {
           fitMapToCoords([refLngLat, ...route.coords, [peak.lng, peak.lat]]);
           const routeDist = formatPeakDistance(route.distanceM);
-          showToast(`${displayName} (${eleText}) · ${routeDist} A* route`);
+          showToast(`${displayName} (${eleText}) · ${airDistText} away · ${routeDist} A*`);
         } else {
-          const distText = formatPeakDistance(haversineM(refLngLat, [peak.lng, peak.lat]));
           map.flyTo({ center: [peak.lng, peak.lat], zoom: 13.8, speed: 1.5 });
-          showToast(distText ? `${displayName} · ${eleText} (${distText})` : `${displayName} · ${eleText}`);
+          showToast(`${displayName} · ${eleText} (${airDistText} away)`);
         }
       } finally {
         findPeakBusy = false;

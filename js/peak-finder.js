@@ -7,10 +7,18 @@
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';
-const PEAK_CACHE_KEY = 'bibo_area_peak_v3';
+const PEAK_CACHE_KEY = 'bibo_area_peak_v4';
 const TPL_TTL_MS = 12 * 60 * 60 * 1000;
 const PEAK_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PEAK_CACHE_ENTRIES = 12;
+
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('bibo_area_peak_v1');
+    localStorage.removeItem('bibo_area_peak_v2');
+    localStorage.removeItem('bibo_area_peak_v3');
+  }
+} catch {}
 
 const textDecoder = new TextDecoder('utf-8');
 let memTileTemplate = null;
@@ -772,9 +780,12 @@ function readCachedPeak(lng, lat, radiusKm = 5) {
     if (!entry || Date.now() - Number(entry.ts || 0) > PEAK_TTL_MS) return undefined;
     if (!entry.peak) return null;
     const pk = entry.peak;
+    const distM = haversineMeters(lng, lat, pk.lng, pk.lat);
+    // Strict invariant: never return a cached peak that drifted outside radiusKm from live GPS
+    if (distM > radiusKm * 1000) return undefined;
     return {
       ...pk,
-      distM: haversineMeters(lng, lat, pk.lng, pk.lat),
+      distM,
     };
   } catch {
     return undefined;
@@ -940,21 +951,24 @@ export async function findHighestPeakInArea(
   let winner = reconcileDemAndOsmPeak(demRes.peak, osmRes.peaks, lng, lat, radiusKm);
 
   if (winner) {
-    // If Terrarium won without an OSM mountain_peak name, check 1 z12 tile for an untagged peak or nearby place!
-    if (!winner.name && osmRes.tpl) {
-      const nearLabel = await resolveLabelNearSummit(
-        osmRes.tpl,
-        winner.lng,
-        winner.lat,
-        fetchImpl,
-        signal,
-        radiusKm
-      );
-      if (nearLabel) winner = { ...winner, name: nearLabel };
+    const finalDistM = haversineMeters(lng, lat, winner.lng, winner.lat);
+    if (finalDistM <= radiusKm * 1000) {
+      // If Terrarium won without an OSM mountain_peak name, check 1 z12 tile for an untagged peak or nearby place!
+      if (!winner.name && osmRes.tpl) {
+        const nearLabel = await resolveLabelNearSummit(
+          osmRes.tpl,
+          winner.lng,
+          winner.lat,
+          fetchImpl,
+          signal,
+          radiusKm
+        );
+        if (nearLabel) winner = { ...winner, name: nearLabel };
+      }
+      const result = { ...winner, distM: finalDistM, radiusKm };
+      if (useCache) writeCachedPeak(lng, lat, result, radiusKm);
+      return result;
     }
-    const result = { ...winner, radiusKm };
-    if (useCache) writeCachedPeak(lng, lat, result, radiusKm);
-    return result;
   }
 
   // Optional wider fallback only when caller explicitly requests fallbackRadiusKm > radiusKm

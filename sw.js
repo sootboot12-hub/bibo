@@ -2,7 +2,7 @@
 // Precaches complete app shell (HTML, CSS, ALL JS ES modules, core sprites & Three.js)
 // so a freshly installed PWA boots cleanly offline, while bypassing live multiplayer & routing APIs.
 
-const CACHE_VERSION = 'bibo-run-v2.0.106';
+const CACHE_VERSION = 'bibo-run-v2.0.107';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const MEDIA_CACHE = `${CACHE_VERSION}-media`;
 
@@ -166,7 +166,10 @@ async function networkFirst(request, cacheName) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timeoutId =
       controller && cached ? setTimeout(() => controller.abort(), 2200) : null;
-    const fresh = await fetch(request, controller ? { signal: controller.signal } : undefined);
+    const fresh = await fetch(
+      request,
+      controller ? { cache: 'no-cache', signal: controller.signal } : { cache: 'no-cache' }
+    );
     if (timeoutId) clearTimeout(timeoutId);
     if (fresh && fresh.ok && fresh.type !== 'opaque') {
       cache.put(request, fresh.clone()).catch(() => {});
