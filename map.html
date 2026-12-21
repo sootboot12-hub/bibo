@@ -859,25 +859,6 @@
       color: var(--muted);
       line-height: 1.3;
     }
-    .loader-enter-btn {
-      padding: 6px 10px;
-      background: var(--blaze);
-      color: #fff;
-      border: 2px solid var(--ink);
-      border-radius: 2px;
-      box-shadow: 0 3px 0 var(--ink);
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .loader-enter-btn:active {
-      transform: translateY(2px);
-      box-shadow: 0 1px 0 var(--ink);
-    }
     @keyframes loaderBlink {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.3; }
@@ -931,7 +912,6 @@
         </div>
         <div class="loader-foot">
           <span id="loader-hint" class="loader-hint">Tap or drag anywhere to chase golden orbs with Bibo!</span>
-          <button id="loader-enter-btn" class="loader-enter-btn hidden" type="button">ENTER MAP →</button>
         </div>
       </div>
     </div>
@@ -949,7 +929,6 @@
       const scorePill = document.getElementById('loader-score-pill');
       const comboEl = document.getElementById('loader-combo');
       const sfxBtn = document.getElementById('loader-sfx-btn');
-      const enterBtn = document.getElementById('loader-enter-btn');
       const hintEl = document.getElementById('loader-hint');
       const stageEls = {
         map: document.getElementById('stage-map'),
@@ -1640,45 +1619,26 @@
       function scheduleAutoFinish() {
         if (destroyed) return;
         clearTimeout(autoExitTimer);
-        if (enterBtn) enterBtn.classList.remove('hidden');
-        const now = performance.now();
-        const elapsed = now - startedAt;
-        const minWait = Math.max(0, 680 - elapsed);
-        const playingNow = lastInteractAt > 0 && now - lastInteractAt < 1800;
-        const delay = playingNow ? 2200 : Math.max(360, minWait);
-        if (playingNow && hintEl) {
-          hintEl.textContent = 'Map is ready! Keep catching orbs or tap Enter Map.';
-        }
         autoExitTimer = setTimeout(() => {
-          if (destroyed) return;
-          const stillPlaying = lastInteractAt > 0 && performance.now() - lastInteractAt < 1400;
-          if (stillPlaying) scheduleAutoFinish();
-          else dismissNow();
-        }, delay);
-      }
-
-      if (enterBtn) {
-        enterBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
           dismissNow();
-        });
+        }, 220);
       }
 
-      // Safety unlock: always expose ENTER MAP after 3.2s on slow networks so user is never trapped
+      // Hard offline/error safety fallback so slow/blocked tile servers never leave the loader stuck
       setTimeout(() => {
-        if (!destroyed && enterBtn) enterBtn.classList.remove('hidden');
-      }, 3200);
+        if (!destroyed) dismissNow();
+      }, 6500);
 
       // Smooth ambient climb while MapLibre downloads
       const crawlTimer = setInterval(() => {
         if (destroyed) { clearInterval(crawlTimer); return; }
-        const cap = stages.map === 'done' ? 92 : 48;
+        const cap = stages.map === 'done' ? 100 : 88;
         if (progress < cap) {
-          progress = Math.min(cap, progress + 2.5);
+          progress = Math.min(cap, progress + 3.5);
           if (pctEl) pctEl.textContent = `${Math.round(progress)}%`;
           if (fillEl) fillEl.style.width = `${progress}%`;
         }
-      }, 180);
+      }, 150);
 
       window.__biboLoader = {
         setStage(name, state, statusText) {
@@ -1686,19 +1646,14 @@
           stages[name] = state;
           if (statusText && statusEl) statusEl.textContent = statusText;
           updateProgressUI();
-          if (stages.map === 'done' && enterBtn) enterBtn.classList.remove('hidden');
-          const allDone =
-            stages.map === 'done' &&
-            (stages.gps === 'done' || stages.gps === 'skip') &&
-            (stages.live === 'done' || stages.live === 'skip');
-          if (allDone && !finishRequested) {
+          if (stages.map === 'done' && !finishRequested) {
             finishRequested = true;
-            if (statusEl) statusEl.textContent = 'WORLD MAP READY!';
+            if (statusEl) statusEl.textContent = 'MAP READY!';
             progress = 100;
             updateProgressUI();
             bibo.vz = 260;
             bibo.speech = 'LET\'S GO!';
-            bibo.speechUntil = performance.now() + 900;
+            bibo.speechUntil = performance.now() + 500;
             addBurst(bibo.x, bibo.y - 10, 14, ['#f4b400', '#ff4d1a', '#1f6e43', '#ffffff']);
             scheduleAutoFinish();
           }
@@ -1706,16 +1661,11 @@
         setStatus(text) {
           if (!destroyed && statusEl && text) statusEl.textContent = text;
         },
-        allowEnter() {
-          if (!destroyed && enterBtn) enterBtn.classList.remove('hidden');
-        },
         finish() {
           if (destroyed) return;
           stages.map = 'done';
-          if (stages.gps !== 'done') stages.gps = 'skip';
-          if (stages.live !== 'done') stages.live = 'skip';
           progress = 100;
-          if (statusEl) statusEl.textContent = 'WORLD MAP READY!';
+          if (statusEl) statusEl.textContent = 'MAP READY!';
           updateProgressUI();
           scheduleAutoFinish();
         },
@@ -4100,15 +4050,7 @@
     });
 
     map.once('load', () => {
-      window.__biboLoader?.setStage('map', 'done', 'LOCKING GPS SIGNAL...');
-      window.__biboLoader?.setStage('gps', 'active');
-      window.__biboLoader?.setStage('live', 'active');
-      // Graceful cap after map tiles load so pending GPS prompts never trap the user on the loader
-      setTimeout(() => {
-        const tsSlot = document.getElementById('turnstile-slot');
-        const tsVisible = Boolean(tsSlot && tsSlot.children && tsSlot.children.length > 0 && tsSlot.offsetHeight > 0);
-        if (!tsVisible) window.__biboLoader?.finish();
-      }, 2600);
+      window.__biboLoader?.setStage('map', 'done', 'MAP READY!');
       updateBadges();
       syncFocusVisuals();
       if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
