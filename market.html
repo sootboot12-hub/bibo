@@ -724,9 +724,10 @@
     <section class="solana-card" aria-label="Buy skins with Solana">
       <div class="solana-head">
         <span class="solana-title"><span class="solana-badge">SOLANA</span> Buy Skins with SOL</span>
-        <button id="market-wallet-btn" class="solana-btn" type="button" style="background:var(--paper);color:var(--ink);">CONNECT WALLET</button>
+        <span style="font-family:var(--font-mono);font-size:10px;font-weight:700;color:var(--gold);letter-spacing:0.06em;">OFFICIAL WALLET</span>
+        <button id="market-wallet-btn" class="solana-btn" type="button" style="display:none;background:var(--paper);color:var(--ink);">CONNECT WALLET</button>
       </div>
-      <p id="market-wallet-sub" class="solana-sub">Connect Phantom, Solflare, or Backpack for 1-click SOL skin unlocks — or send SOL directly to the official wallet below:</p>
+      <p id="market-wallet-sub" class="solana-sub">Want to unlock skins using Solana? Send SOL to the wallet below and email your transaction signature + skin name to <a href="mailto:hello@bibo.run">hello@bibo.run</a>.</p>
       <div class="solana-row">
         <code id="sol-wallet-addr" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
         <button id="copy-sol-wallet" class="solana-btn" type="button">COPY</button>
@@ -764,8 +765,8 @@
         <p id="sol-modal-desc" class="solana-sub" style="margin-top:4px;"></p>
       </div>
       <div>
-        <button id="sol-direct-pay-btn" class="solana-btn" style="width:100%;padding:11px;font-size:12px;margin-bottom:8px;background:#14f195;color:#141914;" type="button">CONNECT WALLET &amp; PAY</button>
-        <div class="solana-sub" style="margin-bottom:4px;">Or send exact SOL manually to the official wallet:</div>
+        <button id="sol-direct-pay-btn" class="solana-btn" style="display:none;width:100%;padding:11px;font-size:12px;margin-bottom:8px;background:#14f195;color:#141914;" type="button">CONNECT WALLET &amp; PAY</button>
+        <div class="solana-sub" style="margin-bottom:4px;">1. Send exact SOL to the official wallet:</div>
         <div class="solana-row">
           <code id="sol-modal-wallet" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
           <button id="sol-modal-copy" class="solana-btn" type="button">COPY</button>
@@ -1329,7 +1330,9 @@
     const marketWalletSub = document.getElementById('market-wallet-sub');
     let activeSolItem = null;
 
+    const ENABLE_SOLANA_WALLET = false;
     function syncMarketWalletUi(ws = getWalletState()) {
+      if (!ENABLE_SOLANA_WALLET) return;
       if (marketWalletBtn) {
         if (ws.connected && ws.address) {
           marketWalletBtn.textContent = `◎ ${shortAddress(ws.address)} · DISCONNECT`;
@@ -1357,9 +1360,11 @@
       }
     }
 
-    initWalletDiscovery();
-    subscribeWallet(syncMarketWalletUi);
-    autoReconnectWallet();
+    if (ENABLE_SOLANA_WALLET) {
+      initWalletDiscovery();
+      subscribeWallet(syncMarketWalletUi);
+      autoReconnectWallet();
+    }
 
     async function promptConnectMarketWallet() {
       const detected = listWallets();

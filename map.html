@@ -967,7 +967,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.99</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.100</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1768,11 +1768,11 @@
       </button>
     </div>
     <div class="top-right-group">
-      <button id="btn-wallet" class="hud-btn" type="button" aria-label="Connect Solana wallet" title="Solana Wallet">
+      <button id="btn-wallet" class="hud-btn hidden" type="button" aria-label="Connect Solana wallet" title="Solana Wallet">
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.99</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.100</span>
     </div>
   </div>
 
@@ -1881,6 +1881,7 @@
     const STRICT_REAL_DEVICE_GATE = Boolean(TURNSTILE_SITE_KEY);
     const REALTIME_CHANNEL = STRICT_REAL_DEVICE_GATE ? 'bibo-world-map-v2' : 'bibo-world-map-v1';
     const VERIFY_DEVICE_FN_URL = `${SUPABASE_URL}/functions/v1/verify-map-device`;
+    const ENABLE_SOLANA_WALLET = false;
 
     const STORE = {
       id: 'bibo_player_id_v1',
@@ -2476,15 +2477,15 @@
     async function trackPresence() {
       if (!channel || !channelConnected || !isPageActive() || !canSpawnBibo()) return;
       try {
-        const w = getWalletState();
+        const w = ENABLE_SOLANA_WALLET ? getWalletState() : null;
         await channel.track({
           id: myId,
           name: myName.slice(0, 24),
           avatarUrl: currentAvatarUrl,
           lng: myLngLat[0],
           lat: myLngLat[1],
-          wallet: w.connected && w.address ? w.address : null,
-          walletVerified: Boolean(w.connected && w.verified),
+          wallet: w?.connected && w.address ? w.address : null,
+          walletVerified: Boolean(w?.connected && w.verified),
           ts: Date.now(),
         });
       } catch {}
@@ -3727,6 +3728,7 @@
     }
 
     function openWalletCard() {
+      if (!ENABLE_SOLANA_WALLET) return;
       if (panelOpen) closePanel();
       closeShareCard();
       playerCard.classList.add('hidden');
@@ -3738,29 +3740,33 @@
     }
 
     if (walletBtn) {
+      walletBtn.classList.toggle('hidden', !ENABLE_SOLANA_WALLET);
       walletBtn.addEventListener('click', () => {
+        if (!ENABLE_SOLANA_WALLET) return;
         if (walletCardOpen) closeWalletCard();
         else openWalletCard();
       });
     }
 
-    initWalletDiscovery();
-    subscribeWallet((ws) => {
-      if (walletBtn && walletBtnLabel) {
-        walletBtn.classList.toggle('wallet-connected', ws.connected);
-        walletBtnLabel.textContent = ws.connected
-          ? `${shortAddress(ws.address)}${ws.verified ? ' ✓' : ''}`
-          : 'SOL';
-        walletBtn.title = ws.connected ? `${ws.walletName}: ${ws.address}` : 'Connect Solana wallet';
-      }
-      if (walletCardOpen) renderWalletCard();
-      const curKey = ws.connected ? `${ws.address}:${ws.verified ? 1 : 0}` : null;
-      if (curKey !== lastTrackedWallet) {
-        lastTrackedWallet = curKey;
-        trackPresence();
-      }
-    });
-    autoReconnectWallet();
+    if (ENABLE_SOLANA_WALLET) {
+      initWalletDiscovery();
+      subscribeWallet((ws) => {
+        if (walletBtn && walletBtnLabel) {
+          walletBtn.classList.toggle('wallet-connected', ws.connected);
+          walletBtnLabel.textContent = ws.connected
+            ? `${shortAddress(ws.address)}${ws.verified ? ' ✓' : ''}`
+            : 'SOL';
+          walletBtn.title = ws.connected ? `${ws.walletName}: ${ws.address}` : 'Connect Solana wallet';
+        }
+        if (walletCardOpen) renderWalletCard();
+        const curKey = ws.connected ? `${ws.address}:${ws.verified ? 1 : 0}` : null;
+        if (curKey !== lastTrackedWallet) {
+          lastTrackedWallet = curKey;
+          trackPresence();
+        }
+      });
+      autoReconnectWallet();
+    }
 
     map.on('click', (e) => {
       if (walletCardOpen) {
@@ -3806,7 +3812,7 @@
       const distText = live && Number.isFinite(live.lng) && Number.isFinite(live.lat) ? formatDist(haversineM(myLngLat, [live.lng, live.lat])) : 'Online';
       sub.textContent = `${isFriend(peerId) ? 'Friend' : 'Not a friend'} • ${distText}`;
       meta.append(name, sub);
-      if (live?.wallet && isValidSolanaAddress(live.wallet)) {
+      if (ENABLE_SOLANA_WALLET && live?.wallet && isValidSolanaAddress(live.wallet)) {
         const wPill = document.createElement('span');
         wPill.className = 'peer-wallet-pill';
         wPill.title = 'Tap to copy Solana wallet address';
