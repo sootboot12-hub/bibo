@@ -1102,7 +1102,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.108</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.109</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1907,7 +1907,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.108</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.109</span>
     </div>
   </div>
 
@@ -2019,8 +2019,8 @@
       findHighestPeakInArea,
       formatElevationM,
       formatPeakDistance,
-    } from './js/peak-finder.js?v=108';
-    import { findClosestRouteAStar } from './js/astar-router.js?v=108';
+    } from './js/peak-finder.js?v=109';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=109';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -3204,6 +3204,11 @@
     let peakRouteSeq = 0;
     let findPeakBusy = false;
     let pendingFindPeakAction = false;
+    let peakAnimSeq = 0;
+    let peakAnimStage = null; // null | 'user' | 'follow' | 'overview'
+    let peakAnimRaf = null;
+    let peakAnimTimer = null;
+    let peakAnimActiveArgs = null;
 
     function buildCircleRingCoords(centerLngLat, radiusM, steps = 72) {
       const [lng, lat] = centerLngLat;
@@ -3405,7 +3410,207 @@
       if (peakPinLabelEl) peakPinLabelEl.textContent = labelText;
     }
 
+    function buildPartialPeakRouteGeoJson(partialCoords, startLngLat) {
+      const features = [];
+      if (startLngLat) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'radius' },
+          geometry: { type: 'Polygon', coordinates: [buildCircleRingCoords(startLngLat, PEAK_RADIUS_M)] },
+        });
+      }
+      if (Array.isArray(partialCoords) && partialCoords.length >= 2) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'road' },
+          geometry: { type: 'LineString', coordinates: partialCoords },
+        });
+      }
+      return { type: 'FeatureCollection', features };
+    }
+
+    function renderPartialPeakRouteOnMap(partialCoords, startLngLat) {
+      ensurePeakRouteLayers();
+      try {
+        const src = map.getSource?.(PEAK_ROUTE_SOURCE);
+        if (src?.setData) {
+          src.setData(buildPartialPeakRouteGeoJson(partialCoords, startLngLat));
+        }
+      } catch {}
+    }
+
+    function cancelPeakCameraSequence({ finalize = true } = {}) {
+      const wasRunning = peakAnimStage !== null || peakAnimRaf !== null || peakAnimTimer !== null;
+      peakAnimSeq += 1;
+      if (peakAnimRaf !== null) {
+        try { cancelAnimationFrame(peakAnimRaf); } catch {}
+        peakAnimRaf = null;
+      }
+      if (peakAnimTimer !== null) {
+        clearTimeout(peakAnimTimer);
+        peakAnimTimer = null;
+      }
+      const args = peakAnimActiveArgs;
+      peakAnimActiveArgs = null;
+      peakAnimStage = null;
+      if (wasRunning && finalize && args && activePeakOverlay) {
+        placePeakMarker(args.peak);
+        renderPeakRouteOnMap(args.route, args.startLngLat, [args.peak.lng, args.peak.lat]);
+        renderFindPeakButton();
+        syncFocusVisuals();
+      }
+    }
+
+    function buildFollowPath(startLngLat, route, peak) {
+      const raw = [startLngLat];
+      if (route?.coords?.length >= 2) {
+        for (const pt of route.coords) raw.push(pt);
+      }
+      raw.push([peak.lng, peak.lat]);
+      const pts = [raw[0]];
+      const cumDist = [0];
+      let total = 0;
+      for (let i = 1; i < raw.length; i++) {
+        const prev = pts[pts.length - 1];
+        const cur = raw[i];
+        if (!Array.isArray(cur) || !Number.isFinite(cur[0]) || !Number.isFinite(cur[1])) continue;
+        const d = haversineM(prev, cur);
+        if (d < 8 && i < raw.length - 1) continue;
+        total += d;
+        pts.push(cur);
+        cumDist.push(total);
+      }
+      return { pts, cumDist, totalDist: total };
+    }
+
+    function sampleFollowPath(pathData, targetDist) {
+      const { pts, cumDist, totalDist } = pathData;
+      if (pts.length <= 1 || totalDist <= 0 || targetDist <= 0) {
+        return { pos: pts[0], partial: [pts[0]] };
+      }
+      if (targetDist >= totalDist) {
+        return { pos: pts[pts.length - 1], partial: pts.slice() };
+      }
+      let lo = 0;
+      let hi = cumDist.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumDist[mid] <= targetDist) lo = mid;
+        else hi = mid;
+      }
+      const segLen = Math.max(0.001, cumDist[hi] - cumDist[lo]);
+      const frac = Math.max(0, Math.min(1, (targetDist - cumDist[lo]) / segLen));
+      const a = pts[lo];
+      const b = pts[hi];
+      const pos = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+      const partial = pts.slice(0, lo + 1);
+      partial.push(pos);
+      return { pos, partial };
+    }
+
+    function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {}) {
+      cancelPeakCameraSequence({ finalize: false });
+      const mySeq = ++peakAnimSeq;
+      peakAnimActiveArgs = { startLngLat, peak, route };
+
+      const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      const canAnimate =
+        !reducedMotion &&
+        typeof requestAnimationFrame === 'function' &&
+        typeof map.jumpTo === 'function';
+
+      const finishOverview = () => {
+        if (mySeq !== peakAnimSeq || !activePeakOverlay) return;
+        peakAnimStage = 'overview';
+        placePeakMarker(peak);
+        focusPeakSummit(peak, { fly: false });
+        renderPeakRouteOnMap(route, startLngLat, [peak.lng, peak.lat]);
+        fitMapToCoords([startLngLat, ...(route?.coords || []), [peak.lng, peak.lat]], {
+          pitch: 0,
+          bearing: 0,
+          duration: 950,
+        });
+        peakAnimStage = null;
+        peakAnimActiveArgs = null;
+        renderFindPeakButton();
+        syncFocusVisuals();
+        if (toastMsg) showToast(toastMsg);
+      };
+
+      if (!canAnimate) {
+        finishOverview();
+        return;
+      }
+
+      // Stage 1: Focus user location & Bibo marker first (with 5 km circle ready, before path draws)
+      peakAnimStage = 'user';
+      if (!userMarker && canSpawnBibo()) {
+        placeUserPin(startLngLat[0], startLngLat[1]);
+      }
+      // Remove existing peak pin so it lands dramatically upon camera arrival at the summit
+      if (peakMarker) {
+        peakMarker.remove();
+        peakMarker = null;
+        peakPinEl = null;
+        peakPinLabelEl = null;
+      }
+      renderPartialPeakRouteOnMap([], startLngLat);
+      renderFindPeakButton();
+      map.flyTo({
+        center: startLngLat,
+        zoom: 15.2,
+        pitch: 26,
+        bearing: 0,
+        duration: 700,
+        essential: true,
+      });
+
+      const pathData = buildFollowPath(startLngLat, route, peak);
+      const followDurationMs = Math.max(1900, Math.min(3400, 1400 + pathData.totalDist * 0.32));
+      const travelZoom = pathData.totalDist <= 2500 ? 14.8 : pathData.totalDist <= 5500 ? 14.2 : 13.6;
+
+      // Stage 2: Camera smoothly glides along the A* path to the peak, drawing the path live
+      peakAnimTimer = setTimeout(() => {
+        peakAnimTimer = null;
+        if (mySeq !== peakAnimSeq) return;
+        peakAnimStage = 'follow';
+        renderFindPeakButton();
+        const getNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+        const startTs = getNow();
+
+        const step = (nowArg) => {
+          peakAnimRaf = null;
+          if (mySeq !== peakAnimSeq) return;
+          const now = Number.isFinite(nowArg) ? nowArg : getNow();
+          const t = Math.max(0, Math.min(1, (now - startTs) / followDurationMs));
+          const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          const { pos, partial } = sampleFollowPath(pathData, pathData.totalDist * eased);
+          renderPartialPeakRouteOnMap(partial, startLngLat);
+          try {
+            map.jumpTo({ center: pos, zoom: travelZoom, pitch: 26, bearing: 0 });
+          } catch {}
+
+          if (t < 1) {
+            peakAnimRaf = requestAnimationFrame(step);
+            return;
+          }
+
+          // Arrived at peak: draw complete path + drop gold summit pin, pause briefly, then Stage 3 zoom out
+          renderPeakRouteOnMap(route, startLngLat, [peak.lng, peak.lat]);
+          placePeakMarker(peak);
+          focusPeakSummit(peak, { fly: false });
+          peakAnimTimer = setTimeout(() => {
+            peakAnimTimer = null;
+            finishOverview();
+          }, 360);
+        };
+
+        peakAnimRaf = requestAnimationFrame(step);
+      }, 720);
+    }
+
     function clearPeakRoute() {
+      cancelPeakCameraSequence({ finalize: false });
       peakRouteSeq += 1;
       activePeakOverlay = null;
       activePeakRoute = null;
@@ -3428,7 +3633,7 @@
       syncFocusVisuals();
     }
 
-    function fitMapToCoords(coords) {
+    function fitMapToCoords(coords, { pitch = 0, bearing = 0, duration = 750 } = {}) {
       if (!Array.isArray(coords) || coords.length < 2 || typeof map.fitBounds !== 'function') return;
       let minLng = Infinity;
       let maxLng = -Infinity;
@@ -3448,7 +3653,13 @@
             [minLng, minLat],
             [maxLng, maxLat],
           ],
-          { padding: { top: 76, right: 64, bottom: 158, left: 64 }, maxZoom: 15, duration: 750 }
+          {
+            padding: { top: 84, right: 64, bottom: 164, left: 64 },
+            maxZoom: 14.8,
+            pitch,
+            bearing,
+            duration,
+          }
         );
       } catch {}
     }
@@ -3464,6 +3675,17 @@
 
       if (clearPeakRouteBtn) {
         clearPeakRouteBtn.classList.toggle('hidden', !peakActive);
+      }
+
+      if (peakAnimStage === 'user') {
+        if (findPeakTitle) findPeakTitle.textContent = 'LOCKING YOU...';
+        if (findPeakSub) findPeakSub.textContent = `${shownPeak?.name || 'Area Peak'} · ${formatElevationM(shownPeak?.ele)}`;
+        return;
+      }
+      if (peakAnimStage === 'follow') {
+        if (findPeakTitle) findPeakTitle.textContent = 'FOLLOWING PATH...';
+        if (findPeakSub) findPeakSub.textContent = `${shownPeak?.name || 'Area Peak'} · ${formatElevationM(shownPeak?.ele)}`;
+        return;
       }
 
       if (findPeakBusy) {
@@ -3520,7 +3742,7 @@
     async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
       // Keep active peak ring & distance synced with live GPS movement without removing peak or route
-      if (activePeakOverlay) {
+      if (activePeakOverlay && !peakAnimStage) {
         renderPeakRouteOnMap(activePeakRoute, [lng, lat], [activePeakOverlay.lng, activePeakOverlay.lat]);
       }
       const stillInRadius = Boolean(
@@ -3566,7 +3788,7 @@
         return;
       }
 
-      // If this peak & A* route are already active and user hasn't moved >150m, smoothly re-focus & re-frame
+      // If this peak & A* route are already active and user hasn't moved >150m, replay the 3-stage sequence!
       if (
         activePeakOverlay &&
         activePeakRoute &&
@@ -3574,16 +3796,30 @@
         haversineM(refLngLat, activePeakRouteOrigin) <= 150 &&
         haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]) <= PEAK_RADIUS_M
       ) {
-        placePeakMarker(activePeakOverlay);
-        focusPeakSummit(activePeakOverlay, { fly: false });
-        renderPeakRouteOnMap(activePeakRoute, refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]);
-        fitMapToCoords([refLngLat, ...activePeakRoute.coords, [activePeakOverlay.lng, activePeakOverlay.lat]]);
+        const displayName = activePeakOverlay.name || 'Area Peak';
+        const eleText = formatElevationM(activePeakOverlay.ele);
+        const airDistText = formatPeakDistance(haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]));
+        const routeDist = formatPeakDistance(activePeakRoute.distanceM);
+        runPeakCameraSequence(refLngLat, activePeakOverlay, activePeakRoute, {
+          toastMsg: `${displayName} (${eleText}) · ${airDistText} away · ${routeDist} A*`,
+        });
         return;
       }
 
       findPeakBusy = true;
       renderFindPeakButton();
       try {
+        // Ensure user's Bibo marker is placed first if device verification is finishing
+        if (!userMarker && verifyInFlight) {
+          await Promise.race([
+            verifyInFlight.catch(() => false),
+            new Promise((r) => setTimeout(r, 2200)),
+          ]);
+        }
+        if (!userMarker && canSpawnBibo()) {
+          placeUserPin(refLngLat[0], refLngLat[1]);
+        }
+
         let peak =
           areaHighestPeak && haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
             ? areaHighestPeak
@@ -3600,8 +3836,6 @@
         const eleText = formatElevationM(peak.ele);
         const airDistText = formatPeakDistance(haversineM(refLngLat, [peak.lng, peak.lat]));
         activePeakOverlay = peak;
-        placePeakMarker(peak);
-        focusPeakSummit(peak, { fly: false });
 
         const seq = ++peakRouteSeq;
         renderFindPeakButton();
@@ -3610,22 +3844,28 @@
 
         activePeakRoute = route;
         activePeakRouteOrigin = [refLngLat[0], refLngLat[1]];
-        renderPeakRouteOnMap(route, refLngLat, [peak.lng, peak.lat]);
 
-        if (route?.coords?.length >= 2) {
-          fitMapToCoords([refLngLat, ...route.coords, [peak.lng, peak.lat]]);
-          const routeDist = formatPeakDistance(route.distanceM);
-          showToast(`${displayName} (${eleText}) · ${airDistText} away · ${routeDist} A*`);
-        } else {
-          map.flyTo({ center: [peak.lng, peak.lat], zoom: 13.8, speed: 1.5 });
-          showToast(`${displayName} · ${eleText} (${airDistText} away)`);
-        }
+        const toastMsg = route?.coords?.length >= 2
+          ? `${displayName} (${eleText}) · ${airDistText} away · ${formatPeakDistance(route.distanceM)} A*`
+          : `${displayName} · ${eleText} (${airDistText} away)`;
+
+        findPeakBusy = false;
+        runPeakCameraSequence(refLngLat, peak, route, { toastMsg });
       } finally {
         findPeakBusy = false;
         renderFindPeakButton();
         syncFocusVisuals();
       }
     }
+
+    // Cancel camera glide cleanly if user manually pans/zooms/tilts the map (keeps full route & peak pin)
+    map.on('dragstart', () => cancelPeakCameraSequence({ finalize: true }));
+    map.on('zoomstart', (e) => {
+      if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true });
+    });
+    map.on('pitchstart', (e) => {
+      if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true });
+    });
 
     if (findPeakBtn) {
       findPeakBtn.addEventListener('click', () => {
@@ -3898,12 +4138,13 @@
     }
 
     function focusSelf({ fly = false, announce = false } = {}) {
+      cancelPeakCameraSequence({ finalize: true });
       clearPointPin({ resetFocus: false });
       closePlayerCard({ resetFocus: false });
       closeShareCard();
       focusState = { type: 'self' };
       syncFocusVisuals();
-      if (fly) map.flyTo({ center: myLngLat, zoom: Math.max(map.getZoom(), 15.5), speed: 1.5 });
+      if (fly) map.flyTo({ center: myLngLat, zoom: Math.max(map.getZoom(), 15.5), pitch: 0, bearing: 0, speed: 1.5 });
       if (announce) showToast('Focus: Your location');
     }
 
@@ -4919,7 +5160,7 @@
           lastGpsAccuracy = acc;
           refreshAreaHighestPeak(lng, lat);
           window.__biboLoader?.setStage('gps', 'done', STRICT_REAL_DEVICE_GATE ? 'VERIFYING REAL DEVICE...' : 'CONNECTING LIVE MAP...');
-          if (fly) map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.6 });
+          if (fly) map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, speed: 1.6 });
           if (STRICT_REAL_DEVICE_GATE) {
             const ok = await verifyRealDeviceForSpawn(lng, lat, acc, { announce });
             if (!ok) {
