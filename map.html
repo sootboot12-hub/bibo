@@ -437,9 +437,8 @@
       font-size: 12px;
     }
 
-    /* Player, Point, Share & Wallet Popover Cards */
+    /* Player, Share & Wallet Popover Cards */
     .player-card,
-    .point-card,
     .share-card,
     .wallet-card {
       position: fixed;
@@ -462,7 +461,6 @@
       z-index: 29;
     }
     .player-card.hidden,
-    .point-card.hidden,
     .share-card.hidden,
     .wallet-card.hidden { display: none; }
     .focus-tag.sol {
@@ -663,6 +661,10 @@
     .share-btn.point-mode {
       background: var(--ink);
       color: var(--gold);
+      padding: 0 10px;
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+      max-width: calc(100vw - 180px);
     }
     .share-btn:active {
       transform: translateY(3px);
@@ -967,7 +969,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.101</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.102</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1772,7 +1774,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.101</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.102</span>
     </div>
   </div>
 
@@ -1803,9 +1805,6 @@
 
   <!-- Selected Player Popover -->
   <div id="player-card" class="player-card hidden" role="dialog" aria-label="Player actions"></div>
-
-  <!-- Focused Map Point Popover -->
-  <div id="point-card" class="point-card hidden" role="dialog" aria-label="Pinned point actions"></div>
 
   <!-- Share Location Sheet -->
   <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
@@ -3026,9 +3025,9 @@
 
     // Focus, Point Pin, Player Card & Share Sheet
     const playerCard = document.getElementById('player-card');
-    const pointCard = document.getElementById('point-card');
     const shareCard = document.getElementById('share-card');
     const shareLocBtn = document.getElementById('share-loc-btn');
+    const shareBtnLabel = document.getElementById('share-btn-label');
 
     function syncFocusVisuals() {
       if (userPinEl) {
@@ -3040,8 +3039,11 @@
       if (shareLocBtn) {
         const isPoint = focusState.type === 'point';
         shareLocBtn.classList.toggle('point-mode', isPoint);
+        if (shareBtnLabel) {
+          shareBtnLabel.textContent = isPoint ? 'SHARE THIS LOCATION' : 'SHARE';
+        }
         const title = isPoint
-          ? `Share pinned point (${focusState.label || 'Point'})`
+          ? `Share this location (${focusState.label || 'Point'})`
           : focusState.type === 'peer'
             ? `Share ${getPeerProfile(focusState.peerId).name}'s location`
             : 'Share your player location';
@@ -3250,18 +3252,12 @@
       }
     }
 
-    function closePointCard() {
-      pointCard.classList.add('hidden');
-      pointCard.replaceChildren();
-    }
-
     function clearPointPin({ resetFocus = true } = {}) {
       if (pointMarker) {
         pointMarker.remove();
         pointMarker = null;
         pointPinLabelEl = null;
       }
-      closePointCard();
       if (resetFocus && focusState.type === 'point') {
         focusState = { type: 'self' };
         syncFocusVisuals();
@@ -3297,72 +3293,11 @@
       if (announce) showToast('Focus: Your location');
     }
 
-    function openPointCard() {
-      if (focusState.type !== 'point') return;
-      closePlayerCard({ resetFocus: false });
-      closeShareCard();
-      closeWalletCard();
-      pointCard.replaceChildren();
-
-      const target = getFocusedTarget();
-      const head = document.createElement('div');
-      head.className = 'row-head';
-      const meta = document.createElement('div');
-      meta.className = 'row-meta';
-      const tag = document.createElement('span');
-      tag.className = 'focus-tag point';
-      tag.textContent = target.sharedBy ? `SHARED BY ${target.sharedBy.toUpperCase()}` : 'PINNED POINT';
-      const name = document.createElement('div');
-      name.className = 'row-name';
-      name.style.marginTop = '4px';
-      name.textContent = target.label;
-      const sub = document.createElement('div');
-      sub.className = 'row-sub';
-      sub.textContent = `${formatCoords(target.lng, target.lat)} • ${formatDist(haversineM(myLngLat, [target.lng, target.lat]))}`;
-      meta.append(tag, name, sub);
-      const closeBtn = document.createElement('button');
-      closeBtn.className = 'mini-btn';
-      closeBtn.type = 'button';
-      closeBtn.title = 'Clear point & return to player';
-      closeBtn.textContent = '✕';
-      closeBtn.addEventListener('click', () => clearPointPin({ resetFocus: true }));
-      head.append(meta, closeBtn);
-
-      const actions = document.createElement('div');
-      actions.className = 'row-actions';
-      const shareBtn = document.createElement('button');
-      shareBtn.type = 'button';
-      shareBtn.className = 'mini-btn primary';
-      shareBtn.textContent = 'SHARE POINT';
-      shareBtn.addEventListener('click', () => openShareCard());
-
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'mini-btn gold';
-      copyBtn.textContent = 'COPY LINK';
-      copyBtn.addEventListener('click', async () => {
-        const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
-        showToast(copied ? 'Point link copied!' : 'Could not copy link');
-      });
-
-      const mapsBtn = document.createElement('button');
-      mapsBtn.type = 'button';
-      mapsBtn.className = 'mini-btn';
-      mapsBtn.textContent = 'MAPS';
-      mapsBtn.addEventListener('click', () => {
-        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.lat.toFixed(6)},${target.lng.toFixed(6)}`)}`;
-        window.open(mapsUrl, '_blank', 'noopener,noreferrer');
-      });
-
-      actions.append(shareBtn, copyBtn, mapsBtn);
-      pointCard.append(head, actions);
-      pointCard.classList.remove('hidden');
-    }
-
-    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false, openCard = true } = {}) {
+    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
       closePlayerCard({ resetFocus: false });
       closeShareCard();
+      closeWalletCard();
       const cleanLabel = String(label || 'Pinned Point').trim().slice(0, 48) || 'Pinned Point';
       const cleanBy = sharedBy ? String(sharedBy).trim().slice(0, 24) : null;
       focusState = { type: 'point', lng, lat, label: cleanLabel, sharedBy: cleanBy };
@@ -3385,23 +3320,24 @@
         el.appendChild(inner);
         el.addEventListener('click', (e) => {
           e.stopPropagation();
-          openPointCard();
+          clearPointPin({ resetFocus: true });
+          showToast('Pin cleared');
         });
         pointMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
       } else {
         pointMarker.setLngLat([lng, lat]);
       }
-      if (pointPinLabelEl) pointPinLabelEl.textContent = cleanLabel;
+      if (pointPinLabelEl) {
+        pointPinLabelEl.textContent = cleanBy ? `${cleanLabel} • by ${cleanBy}` : cleanLabel;
+      }
       syncFocusVisuals();
       if (fly) map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 16), speed: 1.5 });
-      if (openCard) openPointCard();
     }
 
     function openShareCard() {
       if (panelOpen) closePanel();
       closeWalletCard();
       playerCard.classList.add('hidden');
-      pointCard.classList.add('hidden');
       shareCard.replaceChildren();
       shareCardOpen = true;
 
@@ -3730,7 +3666,6 @@
       if (panelOpen) closePanel();
       closeShareCard();
       playerCard.classList.add('hidden');
-      pointCard.classList.add('hidden');
       walletCardOpen = true;
       walletBtn?.classList.add('active');
       renderWalletCard();
