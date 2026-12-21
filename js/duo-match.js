@@ -662,7 +662,15 @@ export function observeLiveBiboCount(onUpdate) {
   let active = true;
   let client = null;
   let channel = null;
-  const viewerId = `v-${makeEphemeralId()}`;
+  let subscribed = false;
+  let viewerId = null;
+  try {
+    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('bibo_player_id_v1') : null;
+    if (stored) viewerId = `v-${stored}`;
+  } catch {
+    // ignore
+  }
+  if (!viewerId) viewerId = `v-${makeEphemeralId()}`;
 
   const computeAndEmit = () => {
     if (!active || !channel) return;
@@ -680,6 +688,21 @@ export function observeLiveBiboCount(onUpdate) {
       // ignore
     }
   };
+
+  const onVisibility = () => {
+    if (!active || !channel || !subscribed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      channel.untrack().catch(() => {});
+    } else {
+      channel.track({ id: viewerId, status: 'online', ts: Date.now() }).catch(() => {});
+    }
+  };
+  const onPageHide = () => {
+    if (!channel) return;
+    channel.untrack().catch(() => {});
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
 
   (async () => {
     try {
@@ -699,11 +722,14 @@ export function observeLiveBiboCount(onUpdate) {
 
       channel.subscribe(async (state) => {
         if (!active) return;
-        if (state === 'SUBSCRIBED') {
-          try {
-            await channel.track({ id: viewerId, status: 'online', ts: Date.now() });
-          } catch {
-            // ignore
+        subscribed = state === 'SUBSCRIBED';
+        if (subscribed) {
+          if (typeof document === 'undefined' || !document.hidden) {
+            try {
+              await channel.track({ id: viewerId, status: 'online', ts: Date.now() });
+            } catch {
+              // ignore
+            }
           }
           computeAndEmit();
         }
@@ -716,6 +742,8 @@ export function observeLiveBiboCount(onUpdate) {
   return async () => {
     if (!active) return;
     active = false;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
     if (client && channel) {
       try {
         await channel.untrack();

@@ -551,6 +551,23 @@
       }
       frame.src = `./map.html?${mapParams.toString()}`;
       overlay.style.display = 'block';
+      const notifyMapVisibility = () => {
+        try {
+          frame.contentWindow?.postMessage({ type: 'bibo-visibility', hidden: document.hidden }, window.location.origin);
+        } catch {}
+      };
+      document.addEventListener('visibilitychange', notifyMapVisibility);
+      window.addEventListener('pagehide', (ev) => {
+        try {
+          frame.contentWindow?.postMessage({ type: 'bibo-pagehide', persisted: Boolean(ev.persisted) }, window.location.origin);
+        } catch {}
+      });
+      window.addEventListener('pageshow', notifyMapVisibility);
+      window.addEventListener('beforeunload', () => {
+        try {
+          frame.contentWindow?.postMessage({ type: 'bibo-pagehide', persisted: false }, window.location.origin);
+        } catch {}
+      });
       window.addEventListener('message', async (e) => {
         if (e.origin !== window.location.origin) return;
         if (e.data && e.data.type === 'bibo-enter-ar') {

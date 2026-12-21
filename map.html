@@ -776,14 +776,21 @@
       try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
     }
 
+    function storageGet(key) {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }
+    function storageSet(key, val) {
+      try { localStorage.setItem(key, val); } catch {}
+    }
+
     // Persistent player identity
-    let myId = localStorage.getItem(STORE.id);
+    let myId = storageGet(STORE.id);
     if (!myId) {
       myId = genId();
-      localStorage.setItem(STORE.id, myId);
+      storageSet(STORE.id, myId);
     }
-    let myName = localStorage.getItem(STORE.name) || `Walker-${myId.slice(0, 4).toUpperCase()}`;
-    let currentAvatarUrl = localStorage.getItem(STORE.avatar) || DEFAULT_AVATAR;
+    let myName = storageGet(STORE.name) || `Walker-${myId.slice(0, 4).toUpperCase()}`;
+    let currentAvatarUrl = storageGet(STORE.avatar) || DEFAULT_AVATAR;
 
     // Persistent social graph + messages + unread counts
     const social = Object.assign(
@@ -1100,7 +1107,18 @@
       refreshShareCardCoords();
     }
 
-    // Supabase Realtime Multiplayer Channel
+    // Supabase Realtime Multiplayer Channel + single-active-session lifecycle
+    const tabId = genId();
+    let parentHidden = false;
+    let yieldedToOtherTab = false;
+    let pageUnloading = false;
+    let geoWatchId = null;
+    let lastGeoBroadcast = 0;
+
+    function isPageActive() {
+      return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
+    }
+
     const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
       realtime: { params: { eventsPerSecond: 5 } },
     });
@@ -1112,7 +1130,7 @@
     });
 
     async function trackPresence() {
-      if (!channelConnected) return;
+      if (!channelConnected || !isPageActive()) return;
       try {
         await channel.track({
           id: myId,
@@ -1124,6 +1142,129 @@
         });
       } catch {}
     }
+
+    function untrackPresence() {
+      if (!channelConnected) return;
+      try {
+        const res = channel.untrack();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {}
+    }
+
+    function stopGeoWatch() {
+      if (geoWatchId !== null && navigator.geolocation?.clearWatch) {
+        try { navigator.geolocation.clearWatch(geoWatchId); } catch {}
+        geoWatchId = null;
+      }
+    }
+
+    function startGeoWatch() {
+      if (!navigator.geolocation?.watchPosition || geoWatchId !== null || !isPageActive()) return;
+      geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          hasRealGps = true;
+          const { longitude: lng, latitude: lat } = pos.coords;
+          placeUserPin(lng, lat);
+          if (!isPageActive()) return;
+          const now = Date.now();
+          if (now - lastGeoBroadcast > 3000) {
+            lastGeoBroadcast = now;
+            trackPresence();
+          }
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    }
+
+    let tabBus = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        tabBus = new BroadcastChannel('bibo-map-tab-v1');
+      }
+    } catch {}
+
+    function pauseSession({ unload = false } = {}) {
+      if (unload) pageUnloading = true;
+      stopGeoWatch();
+      untrackPresence();
+      if (unload) {
+        try { tabBus?.postMessage({ type: 'release', tabId }); } catch {}
+        try {
+          const rm = supabase.removeChannel?.(channel);
+          if (rm && typeof rm.catch === 'function') rm.catch(() => {});
+        } catch {}
+      }
+    }
+
+    function resumeSession({ claim = true } = {}) {
+      pageUnloading = false;
+      if (document.hidden || parentHidden) return;
+      if (claim) {
+        yieldedToOtherTab = false;
+        try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+      }
+      if (!isPageActive()) return;
+      startGeoWatch();
+      trackPresence();
+    }
+
+    if (tabBus) {
+      tabBus.addEventListener('message', (e) => {
+        const d = e.data;
+        if (!d || d.tabId === tabId) return;
+        if (d.type === 'claim') {
+          yieldedToOtherTab = true;
+          stopGeoWatch();
+          untrackPresence();
+          if (d.playerId && d.playerId !== myId) {
+            myId = String(d.playerId);
+            peers.delete(myId);
+            syncPeerMarkers();
+          }
+        } else if (d.type === 'release') {
+          if (!document.hidden && !parentHidden && !pageUnloading) {
+            resumeSession({ claim: true });
+          }
+        }
+      });
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORE.id && e.newValue && e.newValue !== myId) {
+        myId = e.newValue;
+        peers.delete(myId);
+        syncPeerMarkers();
+        if (isPageActive()) trackPresence();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseSession({ unload: false });
+      else resumeSession({ claim: true });
+    });
+    window.addEventListener('focus', () => {
+      if (!document.hidden && !parentHidden && yieldedToOtherTab) {
+        resumeSession({ claim: true });
+      }
+    });
+    window.addEventListener('pagehide', (e) => pauseSession({ unload: !e.persisted }));
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted || !document.hidden) resumeSession({ claim: true });
+    });
+    window.addEventListener('beforeunload', () => pauseSession({ unload: true }));
+    document.addEventListener('freeze', () => pauseSession({ unload: false }));
+    document.addEventListener('resume', () => resumeSession({ claim: true }));
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin) return;
+      if (e.data?.type === 'bibo-visibility') {
+        parentHidden = Boolean(e.data.hidden);
+        if (parentHidden) pauseSession({ unload: false });
+        else resumeSession({ claim: true });
+      } else if (e.data?.type === 'bibo-pagehide') {
+        pauseSession({ unload: !e.data.persisted });
+      }
+    });
 
     function sendSignal(event, payload) {
       if (!channelConnected) {
@@ -1345,6 +1486,7 @@
         const state = channel.presenceState();
         peers.clear();
         for (const key of Object.keys(state)) {
+          if (key === myId) continue;
           const list = state[key];
           if (!Array.isArray(list) || !list.length) continue;
           const latest = list[list.length - 1];
@@ -1465,7 +1607,8 @@
       .subscribe(async (status) => {
         channelConnected = status === 'SUBSCRIBED';
         document.getElementById('online-dot').classList.toggle('off', !channelConnected);
-        if (channelConnected) {
+        if (channelConnected && isPageActive()) {
+          try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
           await trackPresence();
         }
       });
@@ -2600,22 +2743,9 @@
       } else {
         locateUser({ fly: true, announce: false });
       }
-      if (navigator.geolocation) {
-        let lastBroadcast = 0;
-        navigator.geolocation.watchPosition(
-          (pos) => {
-            hasRealGps = true;
-            const { longitude: lng, latitude: lat } = pos.coords;
-            placeUserPin(lng, lat);
-            const now = Date.now();
-            if (now - lastBroadcast > 3000) {
-              lastBroadcast = now;
-              trackPresence();
-            }
-          },
-          () => {},
-          { enableHighAccuracy: true, maximumAge: 5000 }
-        );
+      if (isPageActive()) {
+        try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+        startGeoWatch();
       }
     });
   </script>
