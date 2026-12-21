@@ -967,7 +967,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.100</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.101</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1763,7 +1763,7 @@
     <div class="top-group">
       <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
         <span id="online-dot" class="online-dot off"></span>
-        <span id="online-count">1 ONLINE</span>
+        <span id="online-count">FRIENDS</span>
         <span id="badge-total" class="badge hidden">0</span>
       </button>
     </div>
@@ -1772,7 +1772,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.100</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.101</span>
     </div>
   </div>
 
@@ -2265,8 +2265,6 @@
         }
       }
 
-      const onlineCount = activeIds.size + (canSpawnBibo() ? 1 : 0);
-      document.getElementById('online-count').textContent = `${onlineCount} ONLINE`;
       document.getElementById('online-dot').classList.toggle('off', !channelConnected);
       syncFocusVisuals();
       refreshShareCardCoords();
@@ -4105,7 +4103,7 @@
           const hdr = document.createElement('div');
           hdr.className = 'row-sub';
           hdr.style.fontWeight = '700';
-          hdr.textContent = `LIVE PLAYERS (${nearbyStrangers.length})`;
+          hdr.textContent = 'NEARBY';
           panelBody.appendChild(hdr);
           for (const p of nearbyStrangers) {
             const card = document.createElement('div');
