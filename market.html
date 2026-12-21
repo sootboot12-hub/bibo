@@ -724,9 +724,9 @@
     <section class="solana-card" aria-label="Buy skins with Solana">
       <div class="solana-head">
         <span class="solana-title"><span class="solana-badge">SOLANA</span> Buy Skins with SOL</span>
-        <span style="font-family:var(--font-mono);font-size:10px;font-weight:700;color:var(--gold);letter-spacing:0.06em;">OFFICIAL WALLET</span>
+        <button id="market-wallet-btn" class="solana-btn" type="button" style="background:var(--paper);color:var(--ink);">CONNECT WALLET</button>
       </div>
-      <p class="solana-sub">Want to unlock skins using Solana? Send SOL to the wallet below and email your transaction signature + skin name to <a href="mailto:hello@bibo.run">hello@bibo.run</a>.</p>
+      <p id="market-wallet-sub" class="solana-sub">Connect Phantom, Solflare, or Backpack for 1-click SOL skin unlocks — or send SOL directly to the official wallet below:</p>
       <div class="solana-row">
         <code id="sol-wallet-addr" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
         <button id="copy-sol-wallet" class="solana-btn" type="button">COPY</button>
@@ -764,7 +764,8 @@
         <p id="sol-modal-desc" class="solana-sub" style="margin-top:4px;"></p>
       </div>
       <div>
-        <div class="solana-sub" style="margin-bottom:4px;">1. Send exact SOL to the official wallet:</div>
+        <button id="sol-direct-pay-btn" class="solana-btn" style="width:100%;padding:11px;font-size:12px;margin-bottom:8px;background:#14f195;color:#141914;" type="button">CONNECT WALLET &amp; PAY</button>
+        <div class="solana-sub" style="margin-bottom:4px;">Or send exact SOL manually to the official wallet:</div>
         <div class="solana-row">
           <code id="sol-modal-wallet" class="solana-addr">4q2bkdJdnHxRiTUcH4MkNuUNNTjgwXQ2wZ2Wd4HYx9w3</code>
           <button id="sol-modal-copy" class="solana-btn" type="button">COPY</button>
@@ -788,6 +789,18 @@
   <div id="toast" class="toast"></div>
 
   <script type="module">
+    import {
+      autoReconnectWallet,
+      connectWallet,
+      disconnectWallet,
+      getMobileDeepLinks,
+      getWalletState,
+      initWalletDiscovery,
+      listWallets,
+      sendSolPayment,
+      shortAddress,
+      subscribeWallet,
+    } from './js/solana-wallet.js?v=1';
     import {
       CATALOG,
       CATEGORIES,
@@ -1311,7 +1324,71 @@
     const solTxInput = document.getElementById('sol-tx-input');
     const solStatus = document.getElementById('sol-status');
     const solVerifyBtn = document.getElementById('sol-verify-btn');
+    const solDirectPayBtn = document.getElementById('sol-direct-pay-btn');
+    const marketWalletBtn = document.getElementById('market-wallet-btn');
+    const marketWalletSub = document.getElementById('market-wallet-sub');
     let activeSolItem = null;
+
+    function syncMarketWalletUi(ws = getWalletState()) {
+      if (marketWalletBtn) {
+        if (ws.connected && ws.address) {
+          marketWalletBtn.textContent = `◎ ${shortAddress(ws.address)} · DISCONNECT`;
+          marketWalletBtn.style.background = '#14f195';
+          marketWalletBtn.style.color = '#141914';
+        } else {
+          marketWalletBtn.textContent = ws.connecting ? 'CONNECTING...' : 'CONNECT WALLET';
+          marketWalletBtn.style.background = 'var(--paper)';
+          marketWalletBtn.style.color = 'var(--ink)';
+        }
+      }
+      if (marketWalletSub) {
+        if (ws.connected && ws.address) {
+          const balTxt = ws.balanceSol !== null ? ` · ${ws.balanceSol.toFixed(4)} SOL` : '';
+          marketWalletSub.textContent = `Connected ${ws.walletName} (${shortAddress(ws.address)}${balTxt}) — tap any SOL skin for 1-click checkout.`;
+        } else {
+          marketWalletSub.textContent = 'Connect Phantom, Solflare, or Backpack for 1-click SOL skin unlocks — or send SOL directly to the official wallet below:';
+        }
+      }
+      if (solDirectPayBtn && activeSolItem) {
+        const amount = activeSolItem.solPrice ?? activeSolItem.reqAmount;
+        solDirectPayBtn.textContent = ws.connected
+          ? `PAY ${amount} SOL WITH ${(ws.walletName || 'WALLET').toUpperCase()}`
+          : `CONNECT WALLET TO PAY ${amount} SOL`;
+      }
+    }
+
+    initWalletDiscovery();
+    subscribeWallet(syncMarketWalletUi);
+    autoReconnectWallet();
+
+    async function promptConnectMarketWallet() {
+      const detected = listWallets();
+      if (!detected.length) {
+        const links = getMobileDeepLinks(`${location.origin}${location.pathname}`);
+        showToast('No Solana wallet detected — opening Phantom mobile link');
+        window.open(links[0].href, '_blank', 'noopener,noreferrer');
+        return null;
+      }
+      return await connectWallet(detected[0].id);
+    }
+
+    if (marketWalletBtn) {
+      marketWalletBtn.addEventListener('click', async () => {
+        unlockAudio();
+        const ws = getWalletState();
+        if (ws.connected) {
+          await disconnectWallet();
+          showToast('Solana wallet disconnected');
+          return;
+        }
+        try {
+          const res = await promptConnectMarketWallet();
+          if (res?.connected) showToast(`Connected ${res.walletName}!`);
+        } catch (err) {
+          showToast(err?.message || 'Wallet connection cancelled');
+        }
+      });
+    }
 
     async function copyWalletAddress(btnEl) {
       let copied = false;
@@ -1352,6 +1429,7 @@
       solStatus.textContent = 'Verified server-side via Supabase + Solana RPC.';
       solVerifyBtn.disabled = false;
       solVerifyBtn.textContent = 'VERIFY ON SOLANA & UNLOCK';
+      syncMarketWalletUi();
       solModal.classList.add('open');
       setTimeout(() => solTxInput.focus(), 60);
     }
@@ -1379,6 +1457,36 @@
     if (solModal) {
       solModal.addEventListener('click', (e) => {
         if (e.target === solModal) closeSolCheckout();
+      });
+    }
+    if (solDirectPayBtn) {
+      solDirectPayBtn.addEventListener('click', async () => {
+        if (!activeSolItem) return;
+        unlockAudio();
+        const amount = activeSolItem.solPrice ?? activeSolItem.reqAmount;
+        solDirectPayBtn.disabled = true;
+        try {
+          let ws = getWalletState();
+          if (!ws.connected) {
+            solStatus.className = 'sol-status info';
+            solStatus.textContent = 'Connecting your Solana wallet...';
+            ws = await promptConnectMarketWallet();
+            if (!ws?.connected) return;
+          }
+          solDirectPayBtn.textContent = 'APPROVE IN WALLET...';
+          solStatus.className = 'sol-status info';
+          solStatus.textContent = `Approve ${amount} SOL transfer in ${ws.walletName}...`;
+          const sig = await sendSolPayment({ toAddress: SOL_RECIPIENT_WALLET, solAmount: amount });
+          solTxInput.value = sig;
+          solStatus.textContent = 'Transaction confirmed! Verifying with Supabase...';
+          solVerifyBtn.click();
+        } catch (err) {
+          solStatus.className = 'sol-status err';
+          solStatus.textContent = err?.message || 'Wallet payment cancelled or failed.';
+        } finally {
+          solDirectPayBtn.disabled = false;
+          syncMarketWalletUi();
+        }
       });
     }
     if (solVerifyBtn) {

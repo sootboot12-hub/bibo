@@ -193,6 +193,29 @@
       background: var(--ink);
       color: var(--gold);
     }
+    .sol-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #9945ff, #14f195);
+      border: 1.5px solid var(--ink);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .hud-btn.wallet-connected {
+      background: var(--ink);
+      color: #14f195;
+    }
+    .hud-btn.wallet-connected .sol-dot {
+      background: #14f195;
+      border-color: #14f195;
+    }
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
     .online-dot {
       width: 8px;
       height: 8px;
@@ -414,10 +437,11 @@
       font-size: 12px;
     }
 
-    /* Player, Point & Share Popover Cards */
+    /* Player, Point, Share & Wallet Popover Cards */
     .player-card,
     .point-card,
-    .share-card {
+    .share-card,
+    .wallet-card {
       position: fixed;
       left: 50%;
       bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
@@ -433,12 +457,55 @@
       flex-direction: column;
       gap: 8px;
     }
-    .share-card {
+    .share-card,
+    .wallet-card {
       z-index: 29;
     }
     .player-card.hidden,
     .point-card.hidden,
-    .share-card.hidden { display: none; }
+    .share-card.hidden,
+    .wallet-card.hidden { display: none; }
+    .focus-tag.sol {
+      background: var(--ink);
+      color: #14f195;
+    }
+    .wallet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wallet-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      background: #fafafa;
+    }
+    .wallet-addr-box {
+      padding: 6px 8px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      background: var(--paper);
+      font-size: 10.5px;
+      font-weight: 700;
+      word-break: break-all;
+    }
+    .peer-wallet-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 3px;
+      padding: 2px 5px;
+      background: var(--ink);
+      color: #14f195;
+      border-radius: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
     .focus-tag {
       display: inline-flex;
       align-items: center;
@@ -900,7 +967,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.98</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.99</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1691,7 +1758,7 @@
 
   <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
 
-  <!-- Top HUD: single compact button + subtle version chip -->
+  <!-- Top HUD: social button + Solana wallet connector + subtle version chip -->
   <div class="top-bar">
     <div class="top-group">
       <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
@@ -1700,7 +1767,13 @@
         <span id="badge-total" class="badge hidden">0</span>
       </button>
     </div>
-    <span id="app-version" class="version-chip" aria-label="App version">v2.0.98</span>
+    <div class="top-right-group">
+      <button id="btn-wallet" class="hud-btn" type="button" aria-label="Connect Solana wallet" title="Solana Wallet">
+        <span class="sol-dot" aria-hidden="true"></span>
+        <span id="wallet-btn-label">SOL</span>
+      </button>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.99</span>
+    </div>
   </div>
 
   <!-- Social Drawer: Friends / Requests / Chat / Spam (Non-Friends Inbox) -->
@@ -1736,6 +1809,9 @@
 
   <!-- Share Location Sheet -->
   <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
+
+  <!-- Solana Wallet Connector Sheet -->
+  <div id="wallet-card" class="wallet-card hidden" role="dialog" aria-label="Solana wallet connection"></div>
 
   <!-- Bottom-left Movie-Poster Avatar Button -->
   <div class="avatar-dock">
@@ -1779,6 +1855,20 @@
 
   <script type="module">
     import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+    import {
+      autoReconnectWallet,
+      connectWallet,
+      disconnectWallet,
+      getMobileDeepLinks,
+      getWalletState,
+      initWalletDiscovery,
+      isValidSolanaAddress,
+      listWallets,
+      refreshSolBalance,
+      shortAddress,
+      signOwnershipProof,
+      subscribeWallet,
+    } from './js/solana-wallet.js?v=1';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -2386,12 +2476,15 @@
     async function trackPresence() {
       if (!channel || !channelConnected || !isPageActive() || !canSpawnBibo()) return;
       try {
+        const w = getWalletState();
         await channel.track({
           id: myId,
           name: myName.slice(0, 24),
           avatarUrl: currentAvatarUrl,
           lng: myLngLat[0],
           lat: myLngLat[1],
+          wallet: w.connected && w.address ? w.address : null,
+          walletVerified: Boolean(w.connected && w.verified),
           ts: Date.now(),
         });
       } catch {}
@@ -2785,6 +2878,8 @@
               avatarUrl: typeof latest.avatarUrl === 'string' ? latest.avatarUrl : DEFAULT_AVATAR,
               lng: Number(latest.lng),
               lat: Number(latest.lat),
+              wallet: isValidSolanaAddress(latest.wallet) ? latest.wallet.trim() : null,
+              walletVerified: Boolean(latest.walletVerified),
               ts: Number(latest.ts) || Date.now(),
             };
             peers.set(p.id, p);
@@ -3207,6 +3302,7 @@
       if (focusState.type !== 'point') return;
       closePlayerCard({ resetFocus: false });
       closeShareCard();
+      closeWalletCard();
       pointCard.replaceChildren();
 
       const target = getFocusedTarget();
@@ -3304,6 +3400,7 @@
 
     function openShareCard() {
       if (panelOpen) closePanel();
+      closeWalletCard();
       playerCard.classList.add('hidden');
       pointCard.classList.add('hidden');
       shareCard.replaceChildren();
@@ -3453,7 +3550,223 @@
       });
     }
 
+    // Solana Wallet Connector UI
+    const walletBtn = document.getElementById('btn-wallet');
+    const walletBtnLabel = document.getElementById('wallet-btn-label');
+    const walletCard = document.getElementById('wallet-card');
+    let walletCardOpen = false;
+    let lastTrackedWallet = null;
+
+    function closeWalletCard() {
+      walletCardOpen = false;
+      if (walletCard) {
+        walletCard.classList.add('hidden');
+        walletCard.replaceChildren();
+      }
+      walletBtn?.classList.remove('active');
+    }
+
+    function renderWalletCard() {
+      if (!walletCard || !walletCardOpen) return;
+      walletCard.replaceChildren();
+      const ws = getWalletState();
+
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const meta = document.createElement('div');
+      meta.className = 'row-meta';
+      const tag = document.createElement('span');
+      tag.className = 'focus-tag sol';
+      tag.textContent = ws.connected
+        ? `SOLANA • ${(ws.walletName || 'WALLET').toUpperCase()}${ws.verified ? ' ✓' : ''}`
+        : 'SOLANA WALLET';
+      const title = document.createElement('div');
+      title.className = 'row-name';
+      title.style.marginTop = '4px';
+      title.textContent = ws.connected ? shortAddress(ws.address) : 'Connect your wallet';
+      meta.append(tag, title);
+
+      if (ws.connected) {
+        const bal = document.createElement('div');
+        bal.className = 'row-sub';
+        bal.textContent = ws.balanceSol !== null
+          ? `${ws.balanceSol.toFixed(4)} SOL • Mainnet`
+          : 'Fetching SOL balance...';
+        meta.appendChild(bal);
+      }
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'mini-btn';
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', closeWalletCard);
+      head.append(meta, closeBtn);
+      walletCard.appendChild(head);
+
+      if (ws.connected && ws.address) {
+        const addrBox = document.createElement('div');
+        addrBox.className = 'wallet-addr-box';
+        addrBox.textContent = ws.address;
+        walletCard.appendChild(addrBox);
+
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'mini-btn gold';
+        copyBtn.textContent = 'COPY';
+        copyBtn.addEventListener('click', async () => {
+          const ok = await copyTextToClipboard(ws.address);
+          showToast(ok ? 'Solana address copied!' : 'Could not copy');
+        });
+
+        const scanBtn = document.createElement('button');
+        scanBtn.type = 'button';
+        scanBtn.className = 'mini-btn';
+        scanBtn.textContent = 'SOLSCAN ↗';
+        scanBtn.addEventListener('click', () => {
+          window.open(`https://solscan.io/account/${encodeURIComponent(ws.address)}`, '_blank', 'noopener,noreferrer');
+        });
+
+        actions.append(copyBtn, scanBtn);
+
+        if (!ws.verified) {
+          const verifyBtn = document.createElement('button');
+          verifyBtn.type = 'button';
+          verifyBtn.className = 'mini-btn primary';
+          verifyBtn.textContent = 'SIGN PROOF';
+          verifyBtn.addEventListener('click', async () => {
+            verifyBtn.disabled = true;
+            verifyBtn.textContent = 'SIGNING...';
+            try {
+              await signOwnershipProof();
+              showToast('Wallet ownership verified!');
+              trackPresence();
+            } catch (err) {
+              showToast(err?.message || 'Signature cancelled');
+            } finally {
+              renderWalletCard();
+            }
+          });
+          actions.appendChild(verifyBtn);
+        }
+
+        const discBtn = document.createElement('button');
+        discBtn.type = 'button';
+        discBtn.className = 'mini-btn danger';
+        discBtn.textContent = 'DISCONNECT';
+        discBtn.addEventListener('click', async () => {
+          await disconnectWallet();
+          showToast('Wallet disconnected');
+          renderWalletCard();
+        });
+        actions.appendChild(discBtn);
+        walletCard.appendChild(actions);
+
+        const hint = document.createElement('div');
+        hint.className = 'share-hint';
+        hint.textContent = ws.verified
+          ? 'Your verified Solana badge is visible on your Bibo pin.'
+          : 'Optional: tap SIGN PROOF to display a verified checkmark on your pin.';
+        walletCard.appendChild(hint);
+      } else {
+        const detected = listWallets();
+        if (detected.length) {
+          const list = document.createElement('div');
+          list.className = 'wallet-list';
+          for (const w of detected) {
+            const row = document.createElement('div');
+            row.className = 'wallet-row';
+            const wn = document.createElement('div');
+            wn.className = 'row-name';
+            wn.textContent = w.name;
+            const cBtn = document.createElement('button');
+            cBtn.type = 'button';
+            cBtn.className = 'mini-btn primary';
+            cBtn.textContent = ws.connecting ? '...' : 'CONNECT';
+            cBtn.disabled = ws.connecting;
+            cBtn.addEventListener('click', async () => {
+              cBtn.disabled = true;
+              cBtn.textContent = '...';
+              try {
+                const res = await connectWallet(w.id);
+                showToast(`Connected ${res.walletName}!`);
+              } catch (err) {
+                showToast(err?.message || 'Connection cancelled');
+                renderWalletCard();
+              }
+            });
+            row.append(wn, cBtn);
+            list.appendChild(row);
+          }
+          walletCard.appendChild(list);
+        } else {
+          const note = document.createElement('div');
+          note.className = 'share-hint';
+          note.textContent = 'No Solana browser wallet detected here. Open bibo.run inside your wallet app or install Phantom, Solflare, or Backpack:';
+          walletCard.appendChild(note);
+
+          const links = getMobileDeepLinks(getShareBaseUrl());
+          const actions = document.createElement('div');
+          actions.className = 'row-actions';
+          for (const l of links) {
+            const a = document.createElement('button');
+            a.type = 'button';
+            a.className = 'mini-btn gold';
+            a.textContent = `${l.name.toUpperCase()} ↗`;
+            a.addEventListener('click', () => {
+              window.open(l.href, '_blank', 'noopener,noreferrer');
+            });
+            actions.appendChild(a);
+          }
+          walletCard.appendChild(actions);
+        }
+      }
+
+      walletCard.classList.remove('hidden');
+    }
+
+    function openWalletCard() {
+      if (panelOpen) closePanel();
+      closeShareCard();
+      playerCard.classList.add('hidden');
+      pointCard.classList.add('hidden');
+      walletCardOpen = true;
+      walletBtn?.classList.add('active');
+      renderWalletCard();
+      if (getWalletState().connected) refreshSolBalance();
+    }
+
+    if (walletBtn) {
+      walletBtn.addEventListener('click', () => {
+        if (walletCardOpen) closeWalletCard();
+        else openWalletCard();
+      });
+    }
+
+    initWalletDiscovery();
+    subscribeWallet((ws) => {
+      if (walletBtn && walletBtnLabel) {
+        walletBtn.classList.toggle('wallet-connected', ws.connected);
+        walletBtnLabel.textContent = ws.connected
+          ? `${shortAddress(ws.address)}${ws.verified ? ' ✓' : ''}`
+          : 'SOL';
+        walletBtn.title = ws.connected ? `${ws.walletName}: ${ws.address}` : 'Connect Solana wallet';
+      }
+      if (walletCardOpen) renderWalletCard();
+      const curKey = ws.connected ? `${ws.address}:${ws.verified ? 1 : 0}` : null;
+      if (curKey !== lastTrackedWallet) {
+        lastTrackedWallet = curKey;
+        trackPresence();
+      }
+    });
+    autoReconnectWallet();
+
     map.on('click', (e) => {
+      if (walletCardOpen) {
+        closeWalletCard();
+        return;
+      }
       if (shareCardOpen) {
         closeShareCard();
         return;
@@ -3470,6 +3783,7 @@
       const p = getPeerProfile(peerId);
       clearPointPin({ resetFocus: false });
       closeShareCard();
+      closeWalletCard();
       selectedPeerId = peerId;
       focusState = { type: 'peer', peerId };
       syncFocusVisuals();
@@ -3492,6 +3806,17 @@
       const distText = live && Number.isFinite(live.lng) && Number.isFinite(live.lat) ? formatDist(haversineM(myLngLat, [live.lng, live.lat])) : 'Online';
       sub.textContent = `${isFriend(peerId) ? 'Friend' : 'Not a friend'} • ${distText}`;
       meta.append(name, sub);
+      if (live?.wallet && isValidSolanaAddress(live.wallet)) {
+        const wPill = document.createElement('span');
+        wPill.className = 'peer-wallet-pill';
+        wPill.title = 'Tap to copy Solana wallet address';
+        wPill.textContent = `◎ ${shortAddress(live.wallet)}${live.walletVerified ? ' ✓' : ''}`;
+        wPill.addEventListener('click', async () => {
+          const ok = await copyTextToClipboard(live.wallet);
+          showToast(ok ? `${p.name}'s wallet copied!` : 'Could not copy');
+        });
+        meta.appendChild(wPill);
+      }
       const closeBtn = document.createElement('button');
       closeBtn.className = 'mini-btn';
       closeBtn.type = 'button';
@@ -3553,6 +3878,7 @@
 
     function openPanel(tab = activeTab) {
       closeShareCard();
+      closeWalletCard();
       activeTab = tab;
       panelOpen = true;
       socialPanel.classList.remove('hidden');
