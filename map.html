@@ -134,7 +134,7 @@
       border: 2px solid #fff;
     }
 
-    /* Top Bar: Live Count + Social Toggle Buttons */
+    /* Top Bar: Social Toggle + Area Highest Peak + Version Chip */
     .top-bar {
       position: fixed;
       left: max(12px, env(safe-area-inset-left));
@@ -142,9 +142,18 @@
       top: max(12px, env(safe-area-inset-top));
       z-index: 25;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
+      pointer-events: none;
+    }
+    .top-left-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      min-width: 0;
+      max-width: calc(100% - 76px);
       pointer-events: none;
     }
     .top-group {
@@ -153,6 +162,69 @@
       gap: 6px;
       pointer-events: auto;
       flex-wrap: wrap;
+    }
+    .peak-chip {
+      pointer-events: auto;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      max-width: min(236px, calc(100vw - 24px));
+      padding: 6px 9px;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      font-family: var(--font-mono);
+      cursor: pointer;
+      text-align: left;
+    }
+    .peak-chip:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+    .peak-chip.active {
+      background: var(--ink);
+      color: var(--paper);
+    }
+    .peak-chip-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--pine);
+      white-space: nowrap;
+    }
+    .peak-chip.active .peak-chip-kicker {
+      color: var(--gold);
+    }
+    .peak-chip-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+    .peak-chip-name {
+      font-size: 11px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .peak-chip-ele {
+      flex-shrink: 0;
+      padding: 1px 5px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
+      border-radius: 2px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
     }
     .version-chip {
       padding: 3px 6px;
@@ -969,7 +1041,7 @@
       <div class="loader-brand">
         <span class="loader-pulse-dot" aria-hidden="true"></span>
         <span>BIBO.RUN</span>
-        <span style="opacity:.68;font-size:9.5px">v2.0.102</span>
+        <span style="opacity:.68;font-size:9.5px">v2.0.103</span>
       </div>
       <div class="loader-right-pills">
         <div id="loader-score-pill" class="loader-pill loader-score-pill" aria-label="Orbs caught while loading">
@@ -1760,13 +1832,27 @@
 
   <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
 
-  <!-- Top HUD: social button + Solana wallet connector + subtle version chip -->
+  <!-- Top HUD: social button + area highest peak + subtle version chip -->
   <div class="top-bar">
-    <div class="top-group">
-      <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
-        <span id="online-dot" class="online-dot off"></span>
-        <span id="online-count">FRIENDS</span>
-        <span id="badge-total" class="badge hidden">0</span>
+    <div class="top-left-stack">
+      <div class="top-group">
+        <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
+          <span id="online-dot" class="online-dot off"></span>
+          <span id="online-count">FRIENDS</span>
+          <span id="badge-total" class="badge hidden">0</span>
+        </button>
+      </div>
+      <button id="peak-chip" class="peak-chip hidden" type="button" aria-label="Highest peak in your area">
+        <span class="peak-chip-kicker">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z" />
+          </svg>
+          <span id="peak-chip-kicker-text">HIGHEST PEAK</span>
+        </span>
+        <span class="peak-chip-row">
+          <span id="peak-chip-name" class="peak-chip-name"></span>
+          <span id="peak-chip-ele" class="peak-chip-ele"></span>
+        </span>
       </button>
     </div>
     <div class="top-right-group">
@@ -1774,7 +1860,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.102</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.103</span>
     </div>
   </div>
 
@@ -1868,6 +1954,11 @@
       signOwnershipProof,
       subscribeWallet,
     } from './js/solana-wallet.js?v=1';
+    import {
+      findHighestPeakInArea,
+      formatElevationM,
+      formatPeakDistance,
+    } from './js/peak-finder.js?v=1';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -2032,6 +2123,7 @@
     let userPinImg = null;
     let userPinLabel = null;
     let myLngLat = [139.7671, 35.6812];
+    let lastRealGpsLngLat = null;
     let hasRealGps = false;
     let lastGpsAccuracy = 30;
     let authAccessToken = null;
@@ -2511,7 +2603,9 @@
           const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
           if (!isValidRealGps(lng, lat, acc)) return;
           hasRealGps = true;
+          lastRealGpsLngLat = [lng, lat];
           lastGpsAccuracy = acc;
+          refreshAreaHighestPeak(lng, lat);
           if (!isPageActive() || isAutomatedBrowser()) return;
           if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
             const ok = await verifyRealDeviceForSpawn(lng, lat, acc);
@@ -3023,11 +3117,85 @@
       setBadge('tab-badge-spam', spamCount);
     }
 
-    // Focus, Point Pin, Player Card & Share Sheet
+    // Focus, Point Pin, Player Card, Area Highest Peak & Share Sheet
     const playerCard = document.getElementById('player-card');
     const shareCard = document.getElementById('share-card');
     const shareLocBtn = document.getElementById('share-loc-btn');
     const shareBtnLabel = document.getElementById('share-btn-label');
+    const peakChip = document.getElementById('peak-chip');
+    const peakChipKickerText = document.getElementById('peak-chip-kicker-text');
+    const peakChipName = document.getElementById('peak-chip-name');
+    const peakChipEle = document.getElementById('peak-chip-ele');
+    let areaHighestPeak = null;
+    let lastPeakQueryLngLat = null;
+    let peakQuerySeq = 0;
+
+    function renderAreaPeakChip() {
+      if (!peakChip) return;
+      if (!areaHighestPeak) {
+        peakChip.classList.add('hidden');
+        return;
+      }
+      const displayName = areaHighestPeak.name || 'Area Peak';
+      const eleText = formatElevationM(areaHighestPeak.ele);
+      const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+      const distM = refLngLat
+        ? haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat])
+        : areaHighestPeak.distM;
+      const distText = formatPeakDistance(distM);
+      if (peakChipKickerText) {
+        peakChipKickerText.textContent = distText
+          ? `HIGHEST PEAK · ${distText.toUpperCase()}`
+          : 'HIGHEST PEAK';
+      }
+      if (peakChipName) peakChipName.textContent = displayName;
+      if (peakChipEle) peakChipEle.textContent = eleText;
+      const label = `Highest peak in your area: ${displayName} (${eleText}${distText ? `, ${distText} away` : ''}) — tap to view`;
+      peakChip.title = label;
+      peakChip.setAttribute('aria-label', label);
+      peakChip.classList.remove('hidden');
+    }
+
+    async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+      if (!force && lastPeakQueryLngLat && haversineM(lastPeakQueryLngLat, [lng, lat]) < 5000) {
+        if (areaHighestPeak) renderAreaPeakChip();
+        return;
+      }
+      lastPeakQueryLngLat = [lng, lat];
+      const seq = ++peakQuerySeq;
+      try {
+        const peak = await findHighestPeakInArea(lng, lat, {
+          radiusKm: 50,
+          fallbackRadiusKm: 100,
+        });
+        if (seq !== peakQuerySeq) return;
+        areaHighestPeak = peak;
+        renderAreaPeakChip();
+        syncFocusVisuals();
+      } catch {}
+    }
+
+    if (peakChip) {
+      peakChip.addEventListener('click', () => {
+        if (!areaHighestPeak) return;
+        if (panelOpen) closePanel();
+        const displayName = areaHighestPeak.name || 'Area Peak';
+        const eleText = formatElevationM(areaHighestPeak.ele);
+        const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+        const distM = refLngLat
+          ? haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat])
+          : areaHighestPeak.distM;
+        const distText = formatPeakDistance(distM);
+        focusPoint(areaHighestPeak.lng, areaHighestPeak.lat, {
+          label: `${displayName} (${eleText})`,
+          fly: true,
+          zoom: 13.8,
+          source: 'peak',
+        });
+        showToast(distText ? `${displayName} · ${eleText} (${distText})` : `${displayName} · ${eleText}`);
+      });
+    }
 
     function syncFocusVisuals() {
       if (userPinEl) {
@@ -3035,6 +3203,9 @@
       }
       for (const [id, entry] of peerMarkers.entries()) {
         entry.el.classList.toggle('focused', focusState.type === 'peer' && focusState.peerId === id);
+      }
+      if (peakChip) {
+        peakChip.classList.toggle('active', focusState.type === 'point' && focusState.source === 'peak');
       }
       if (shareLocBtn) {
         const isPoint = focusState.type === 'point';
@@ -3293,14 +3464,14 @@
       if (announce) showToast('Focus: Your location');
     }
 
-    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false } = {}) {
+    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false, zoom = null, source = null } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
       closePlayerCard({ resetFocus: false });
       closeShareCard();
       closeWalletCard();
       const cleanLabel = String(label || 'Pinned Point').trim().slice(0, 48) || 'Pinned Point';
       const cleanBy = sharedBy ? String(sharedBy).trim().slice(0, 24) : null;
-      focusState = { type: 'point', lng, lat, label: cleanLabel, sharedBy: cleanBy };
+      focusState = { type: 'point', lng, lat, label: cleanLabel, sharedBy: cleanBy, source };
 
       if (!pointMarker) {
         const el = document.createElement('div');
@@ -3331,7 +3502,10 @@
         pointPinLabelEl.textContent = cleanBy ? `${cleanLabel} • by ${cleanBy}` : cleanLabel;
       }
       syncFocusVisuals();
-      if (fly) map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 16), speed: 1.5 });
+      if (fly) {
+        const targetZoom = Number.isFinite(zoom) ? zoom : Math.max(map.getZoom(), 16);
+        map.flyTo({ center: [lng, lat], zoom: targetZoom, speed: 1.5 });
+      }
     }
 
     function openShareCard() {
@@ -4298,7 +4472,9 @@
             return;
           }
           hasRealGps = true;
+          lastRealGpsLngLat = [lng, lat];
           lastGpsAccuracy = acc;
+          refreshAreaHighestPeak(lng, lat);
           window.__biboLoader?.setStage('gps', 'done', STRICT_REAL_DEVICE_GATE ? 'VERIFYING REAL DEVICE...' : 'CONNECTING LIVE MAP...');
           if (fly) map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.6 });
           if (STRICT_REAL_DEVICE_GATE) {
