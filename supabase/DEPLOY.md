@@ -26,6 +26,17 @@ The `bibo.run` client calls `POST /functions/v1/golden-beacon-match` automatical
 7. **Enable Multiplayer Map & Facebook-style Anti-Bot / Anti-Spam Defenses**:
    - Paste and run `supabase/migrations/006_map_multiplayer.sql` in the Supabase SQL Editor (creates `map_players`, `map_friendships`, `map_messages`).
    - Paste and run `supabase/migrations/007_map_anti_spam.sql` in the Supabase SQL Editor (adds `trust_score`, `spam_strikes`, `restricted_until`, `shadow_muted`, `map_reports`, `map_spam_events`, heuristic spam scoring, sliding-window rate limits, copy-paste blast detection, stranger message-request caps, decline/block reputation penalties, and auto-quarantine after 3 unique reports in 24h).
+8. **Enable Tier 1 + Tier 3 Real-Device Anti-Bot Spawn Gate (No Bots on World Map)**:
+   - Create a free **Cloudflare Turnstile** widget (`dash.cloudflare.com → Turnstile`, Widget Mode: *Invisible* or *Managed*, Hostname: `bibo.run`). Copy the **Site Key** and **Secret Key**.
+   - In Supabase Dashboard → **Authentication → Providers → Anonymous Sign-Ins**: toggle **Enable** (optionally also paste your Turnstile Secret Key in **Authentication → Attack Protection**).
+   - Paste and run `supabase/migrations/008_map_real_device_gate.sql` in the Supabase SQL Editor (creates `public.map_verified_devices`, `public.map_device_rejections`, `public.is_verified_map_device()`, and locks private Realtime channel `bibo-world-map-v2` via `realtime.messages` RLS).
+   - Set Edge Function secrets and deploy `verify-map-device`:
+     ```bash
+     supabase secrets set TURNSTILE_SECRET_KEY=<your-turnstile-secret-key> DEVICE_IP_SALT=$(openssl rand -hex 24)
+     supabase functions deploy verify-map-device
+     ```
+   - In `map.html`, paste your Turnstile Site Key into `TURNSTILE_SITE_KEY` (which automatically switches `STRICT_REAL_DEVICE_GATE = true` and joins private channel `bibo-world-map-v2`).
+   - Finally, in Supabase Dashboard → **Project Settings → Realtime**, turn **Allow public access: OFF** so unverified scripts can no longer connect to the legacy public channel `bibo-world-map-v1`.
 
 Once deployed:
 - Zero player location coordinates ever touch the global Realtime lobby.

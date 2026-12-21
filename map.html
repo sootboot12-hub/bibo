@@ -651,6 +651,14 @@
       transition: opacity 0.18s ease;
     }
     .toast.show { opacity: 1; }
+    .turnstile-slot {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 35;
+    }
+    .turnstile-slot:empty { display: none; }
 
     .maplibregl-ctrl-attrib {
       font-size: 9px !important;
@@ -743,6 +751,7 @@
     </div>
   </div>
 
+  <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
@@ -751,7 +760,14 @@
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
     const AVATAR_BUCKET = 'bibo-avatars';
-    const REALTIME_CHANNEL = 'bibo-world-map-v1';
+    // Tier 1 + Tier 3 Real-Device Anti-Bot Gate:
+    // After enabling Anonymous Auth, running 008_map_real_device_gate.sql, and deploying
+    // `verify-map-device`, paste your free Cloudflare Turnstile Site Key below (or set
+    // STRICT_REAL_DEVICE_GATE = true) to enforce private-channel hardware/human gating.
+    const TURNSTILE_SITE_KEY = '';
+    const STRICT_REAL_DEVICE_GATE = Boolean(TURNSTILE_SITE_KEY);
+    const REALTIME_CHANNEL = STRICT_REAL_DEVICE_GATE ? 'bibo-world-map-v2' : 'bibo-world-map-v1';
+    const VERIFY_DEVICE_FN_URL = `${SUPABASE_URL}/functions/v1/verify-map-device`;
 
     const STORE = {
       id: 'bibo_player_id_v1',
@@ -904,6 +920,40 @@
     let userPinLabel = null;
     let myLngLat = [139.7671, 35.6812];
     let hasRealGps = false;
+    let lastGpsAccuracy = 30;
+    let authAccessToken = null;
+    let deviceVerifiedUntil = 0;
+    let verifyInFlight = null;
+    let lastServerHeartbeatAt = 0;
+    let lastServerFix = null;
+
+    function isAutomatedBrowser() {
+      try {
+        return Boolean(navigator.webdriver);
+      } catch {
+        return false;
+      }
+    }
+
+    function isValidRealGps(lng, lat, accuracy = 30) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+      if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
+      if (Math.abs(lat - 35.6812) < 0.000001 && Math.abs(lng - 139.7671) < 0.000001) return false;
+      if (Number.isInteger(lat) && Number.isInteger(lng)) return false;
+      const acc = Number(accuracy);
+      if (Number.isFinite(acc) && (acc <= 0 || acc > 250)) return false;
+      return true;
+    }
+
+    function isDeviceVerified() {
+      if (!STRICT_REAL_DEVICE_GATE) return true;
+      return Boolean(authAccessToken && deviceVerifiedUntil > Date.now());
+    }
+
+    function canSpawnBibo() {
+      return hasRealGps && !isAutomatedBrowser() && isDeviceVerified();
+    }
 
     // Focus state: 'self' (your player), 'peer' (another player), or 'point' (dropped/shared map point)
     let focusState = { type: 'self' };
@@ -1100,20 +1150,21 @@
         }
       }
 
-      const onlineCount = activeIds.size + 1;
+      const onlineCount = activeIds.size + (canSpawnBibo() ? 1 : 0);
       document.getElementById('online-count').textContent = `${onlineCount} ONLINE`;
       document.getElementById('online-dot').classList.toggle('off', !channelConnected);
       syncFocusVisuals();
       refreshShareCardCoords();
     }
 
-    // Supabase Realtime Multiplayer Channel + single-active-session lifecycle
+    // Supabase Realtime Multiplayer Channel + single-active-session + real-device gate
     const tabId = genId();
     let parentHidden = false;
     let yieldedToOtherTab = false;
     let pageUnloading = false;
     let geoWatchId = null;
     let lastGeoBroadcast = 0;
+    let channel = null;
 
     function isPageActive() {
       return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
@@ -1122,15 +1173,189 @@
     const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
       realtime: { params: { eventsPerSecond: 5 } },
     });
-    const channel = supabase.channel(REALTIME_CHANNEL, {
-      config: {
-        presence: { key: myId },
-        broadcast: { self: false },
-      },
-    });
+
+    // Cloudflare Turnstile (invisible by default; auto-loaded only when TURNSTILE_SITE_KEY is set)
+    let turnstileLoadPromise = null;
+    let turnstileWidgetId = null;
+    let turnstileResolve = null;
+    let turnstileReject = null;
+
+    function loadTurnstileScript() {
+      if (window.turnstile) return Promise.resolve(window.turnstile);
+      if (turnstileLoadPromise) return turnstileLoadPromise;
+      turnstileLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile failed to load')));
+        s.onerror = () => reject(new Error('Turnstile script blocked'));
+        document.head.appendChild(s);
+      });
+      return turnstileLoadPromise;
+    }
+
+    async function getFreshTurnstileToken() {
+      if (!TURNSTILE_SITE_KEY) return '';
+      const ts = await loadTurnstileScript();
+      const slot = document.getElementById('turnstile-slot');
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          turnstileResolve = null;
+          turnstileReject = null;
+          reject(new Error('Device check timed out'));
+        }, 15000);
+        turnstileResolve = (tok) => {
+          clearTimeout(timer);
+          turnstileResolve = null;
+          turnstileReject = null;
+          resolve(tok);
+        };
+        turnstileReject = (err) => {
+          clearTimeout(timer);
+          turnstileResolve = null;
+          turnstileReject = null;
+          reject(err);
+        };
+        if (turnstileWidgetId === null) {
+          turnstileWidgetId = ts.render(slot, {
+            sitekey: TURNSTILE_SITE_KEY,
+            execution: 'execute',
+            appearance: 'interaction-only',
+            callback: (token) => turnstileResolve?.(token),
+            'error-callback': () => turnstileReject?.(new Error('Device check failed')),
+            'expired-callback': () => turnstileReject?.(new Error('Device check expired')),
+          });
+        } else {
+          ts.reset(turnstileWidgetId);
+        }
+        ts.execute(turnstileWidgetId);
+      });
+    }
+
+    let authInFlight = null;
+    async function ensureAuthSession() {
+      if (authInFlight) return authInFlight;
+      authInFlight = (async () => {
+        try {
+          const { data: existing } = await supabase.auth.getSession();
+          let session = existing?.session || null;
+          if (!session) {
+            const captchaToken = TURNSTILE_SITE_KEY ? await getFreshTurnstileToken() : '';
+            const opts = captchaToken ? { options: { captchaToken } } : undefined;
+            const { data, error } = await supabase.auth.signInAnonymously(opts);
+            if (error || !data?.session) {
+              throw new Error(error?.message || 'Could not authenticate device');
+            }
+            session = data.session;
+          }
+          authAccessToken = session.access_token;
+          if (session.user?.id && session.user.id !== myId) {
+            myId = session.user.id;
+            storageSet(STORE.id, myId);
+            if (!storageGet(STORE.name)) {
+              myName = `Walker-${myId.slice(0, 4).toUpperCase()}`;
+              updateMyUI();
+            }
+          }
+          try {
+            await supabase.realtime.setAuth(authAccessToken);
+          } catch {}
+          return session;
+        } finally {
+          authInFlight = null;
+        }
+      })();
+      return authInFlight;
+    }
+
+    async function callVerifyDevice(payload, { keepalive = false } = {}) {
+      if (!authAccessToken) return { ok: false, error: 'Not authenticated' };
+      const res = await fetch(VERIFY_DEVICE_FN_URL, {
+        method: 'POST',
+        keepalive,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${authAccessToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      let data = {};
+      try { data = await res.json(); } catch {}
+      return { status: res.status, ...data };
+    }
+
+    async function verifyRealDeviceForSpawn(lng, lat, accuracy, { announce = false } = {}) {
+      if (!STRICT_REAL_DEVICE_GATE) return true;
+      if (isAutomatedBrowser()) {
+        if (announce) showToast('Automated browsers cannot spawn');
+        return false;
+      }
+      if (verifyInFlight) return verifyInFlight;
+      verifyInFlight = (async () => {
+        try {
+          await ensureAuthSession();
+          const turnstileToken = TURNSTILE_SITE_KEY ? await getFreshTurnstileToken() : '';
+          const res = await callVerifyDevice({
+            action: 'verify',
+            turnstileToken,
+            lat,
+            lng,
+            accuracy,
+          });
+          if (!res.ok) {
+            deviceVerifiedUntil = 0;
+            if (announce || res.status === 403 || res.status === 429) {
+              showToast(res.error || 'Device verification failed');
+            }
+            return false;
+          }
+          deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
+          lastServerHeartbeatAt = Date.now();
+          lastServerFix = [lng, lat];
+          if (!channel) connectRealtimeChannel();
+          return true;
+        } catch (err) {
+          deviceVerifiedUntil = 0;
+          if (announce) showToast(err?.message || 'Verification failed');
+          return false;
+        } finally {
+          verifyInFlight = null;
+        }
+      })();
+      return verifyInFlight;
+    }
+
+    async function maybeSendDeviceHeartbeat(lng, lat, accuracy) {
+      if (!STRICT_REAL_DEVICE_GATE || !isDeviceVerified() || !isPageActive()) return;
+      const now = Date.now();
+      const movedM = lastServerFix ? haversineM(lastServerFix, [lng, lat]) : Infinity;
+      const expiringSoon = deviceVerifiedUntil - now < 5 * 60 * 1000;
+      if (now - lastServerHeartbeatAt < 180_000 && movedM < 150 && !expiringSoon) return;
+      lastServerHeartbeatAt = now;
+      const res = await callVerifyDevice({ action: 'heartbeat', lat, lng, accuracy });
+      if (res.ok) {
+        deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
+        lastServerFix = [lng, lat];
+      } else if (res.code === 'reverify_required') {
+        deviceVerifiedUntil = 0;
+        await verifyRealDeviceForSpawn(lng, lat, accuracy);
+      } else if (res.status === 403 || res.status === 422) {
+        deviceVerifiedUntil = 0;
+        untrackPresence();
+        showToast(res.error || 'Location check failed');
+      }
+    }
+
+    function sendDeviceLeave() {
+      if (!STRICT_REAL_DEVICE_GATE || !authAccessToken) return;
+      deviceVerifiedUntil = 0;
+      callVerifyDevice({ action: 'leave' }, { keepalive: true }).catch(() => {});
+    }
 
     async function trackPresence() {
-      if (!channelConnected || !isPageActive()) return;
+      if (!channel || !channelConnected || !isPageActive() || !canSpawnBibo()) return;
       try {
         await channel.track({
           id: myId,
@@ -1144,7 +1369,7 @@
     }
 
     function untrackPresence() {
-      if (!channelConnected) return;
+      if (!channel || !channelConnected) return;
       try {
         const res = channel.untrack();
         if (res && typeof res.catch === 'function') res.catch(() => {});
@@ -1161,11 +1386,19 @@
     function startGeoWatch() {
       if (!navigator.geolocation?.watchPosition || geoWatchId !== null || !isPageActive()) return;
       geoWatchId = navigator.geolocation.watchPosition(
-        (pos) => {
+        async (pos) => {
+          const { longitude: lng, latitude: lat, accuracy } = pos.coords;
+          const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
+          if (!isValidRealGps(lng, lat, acc)) return;
           hasRealGps = true;
-          const { longitude: lng, latitude: lat } = pos.coords;
+          lastGpsAccuracy = acc;
+          if (!isPageActive() || isAutomatedBrowser()) return;
+          if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
+            const ok = await verifyRealDeviceForSpawn(lng, lat, acc);
+            if (!ok) return;
+          }
           placeUserPin(lng, lat);
-          if (!isPageActive()) return;
+          maybeSendDeviceHeartbeat(lng, lat, acc);
           const now = Date.now();
           if (now - lastGeoBroadcast > 3000) {
             lastGeoBroadcast = now;
@@ -1188,16 +1421,17 @@
       if (unload) pageUnloading = true;
       stopGeoWatch();
       untrackPresence();
+      if (STRICT_REAL_DEVICE_GATE) sendDeviceLeave();
       if (unload) {
         try { tabBus?.postMessage({ type: 'release', tabId }); } catch {}
         try {
-          const rm = supabase.removeChannel?.(channel);
+          const rm = channel ? supabase.removeChannel?.(channel) : null;
           if (rm && typeof rm.catch === 'function') rm.catch(() => {});
         } catch {}
       }
     }
 
-    function resumeSession({ claim = true } = {}) {
+    async function resumeSession({ claim = true } = {}) {
       pageUnloading = false;
       if (document.hidden || parentHidden) return;
       if (claim) {
@@ -1206,6 +1440,10 @@
       }
       if (!isPageActive()) return;
       startGeoWatch();
+      if (STRICT_REAL_DEVICE_GATE && hasRealGps && !isDeviceVerified()) {
+        const ok = await verifyRealDeviceForSpawn(myLngLat[0], myLngLat[1], lastGpsAccuracy);
+        if (!ok) return;
+      }
       trackPresence();
     }
 
@@ -1267,8 +1505,8 @@
     });
 
     function sendSignal(event, payload) {
-      if (!channelConnected) {
-        showToast('Reconnecting...');
+      if (!channel || !channelConnected || !canSpawnBibo()) {
+        showToast(!hasRealGps ? 'Enable GPS first' : 'Reconnecting...');
         return false;
       }
       channel.send({ type: 'broadcast', event, payload }).catch(() => {});
@@ -1480,138 +1718,152 @@
       showToast('Reported & blocked');
     }
 
-    // Wire Realtime events
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
-        peers.clear();
-        for (const key of Object.keys(state)) {
-          if (key === myId) continue;
-          const list = state[key];
-          if (!Array.isArray(list) || !list.length) continue;
-          const latest = list[list.length - 1];
-          if (!latest || !latest.id || latest.id === myId) continue;
-          const p = {
-            id: String(latest.id),
-            name: String(latest.name || 'Walker').slice(0, 24),
-            avatarUrl: typeof latest.avatarUrl === 'string' ? latest.avatarUrl : DEFAULT_AVATAR,
-            lng: Number(latest.lng),
-            lat: Number(latest.lat),
-            ts: Number(latest.ts) || Date.now(),
-          };
-          peers.set(p.id, p);
-          if (social.friends[p.id]) {
-            social.friends[p.id] = { ...social.friends[p.id], name: p.name, avatarUrl: p.avatarUrl, lng: p.lng, lat: p.lat, lastSeen: Date.now() };
+    // Wire Realtime events (uses private RLS-locked channel when STRICT_REAL_DEVICE_GATE is enabled)
+    function connectRealtimeChannel() {
+      if (channel) return channel;
+      const chCfg = {
+        presence: { key: myId },
+        broadcast: { self: false },
+      };
+      if (STRICT_REAL_DEVICE_GATE) chCfg.private = true;
+      channel = supabase.channel(REALTIME_CHANNEL, { config: chCfg });
+      channel
+        .on('presence', { event: 'sync' }, () => {
+          const state = channel.presenceState();
+          peers.clear();
+          for (const key of Object.keys(state)) {
+            if (key === myId) continue;
+            const list = state[key];
+            if (!Array.isArray(list) || !list.length) continue;
+            const latest = list[list.length - 1];
+            if (!latest || !latest.id || latest.id === myId) continue;
+            const p = {
+              id: String(latest.id),
+              name: String(latest.name || 'Walker').slice(0, 24),
+              avatarUrl: typeof latest.avatarUrl === 'string' ? latest.avatarUrl : DEFAULT_AVATAR,
+              lng: Number(latest.lng),
+              lat: Number(latest.lat),
+              ts: Number(latest.ts) || Date.now(),
+            };
+            peers.set(p.id, p);
+            if (social.friends[p.id]) {
+              social.friends[p.id] = { ...social.friends[p.id], name: p.name, avatarUrl: p.avatarUrl, lng: p.lng, lat: p.lat, lastSeen: Date.now() };
+            }
           }
-        }
-        persistSocial();
-        syncPeerMarkers();
-        if (panelOpen && activeTab === 'friends') renderPanel();
-      })
-      .on('broadcast', { event: 'friend_request' }, ({ payload }) => {
-        if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
-        const fromId = String(payload.from);
-        if (social.blocked[fromId] || isFriend(fromId)) return;
-        social.incoming[fromId] = {
-          id: fromId,
-          name: String(payload.name || 'Walker').slice(0, 24),
-          avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : DEFAULT_AVATAR,
-          ts: Number(payload.ts) || Date.now(),
-        };
-        persistSocial();
-        updateBadges();
-        showToast(`Friend request from ${social.incoming[fromId].name}`);
-        if (panelOpen && activeTab === 'requests') renderPanel();
-      })
-      .on('broadcast', { event: 'friend_accept' }, ({ payload }) => {
-        if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
-        const fromId = String(payload.from);
-        if (social.blocked[fromId]) return;
-        delete social.outgoing[fromId];
-        delete social.incoming[fromId];
-        const live = peers.get(fromId);
-        social.friends[fromId] = {
-          id: fromId,
-          name: String(payload.name || live?.name || 'Walker').slice(0, 24),
-          avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : (live?.avatarUrl || DEFAULT_AVATAR),
-          lng: live?.lng ?? null,
-          lat: live?.lat ?? null,
-          lastSeen: Date.now(),
-        };
-        if (social.unreadSpam[fromId]) {
-          social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + social.unreadSpam[fromId];
-          delete social.unreadSpam[fromId];
-        }
-        persistSocial();
-        syncPeerMarkers();
-        updateBadges();
-        showToast(`${social.friends[fromId].name} accepted!`);
-        if (panelOpen) renderPanel();
-      })
-      .on('broadcast', { event: 'dm' }, ({ payload }) => {
-        if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
-        const fromId = String(payload.from);
-        if (social.blocked[fromId]) return;
-        const text = String(payload.text || '').trim().slice(0, 400);
-        if (!text) return;
-
-        // Drop obvious spam floods / high-risk scam payloads on Realtime receive
-        const dupKey = `${fromId}:${text.toLowerCase()}`;
-        const prevSeen = spamTracker.receivedHashes.get(dupKey) || 0;
-        const now = Date.now();
-        if (now - prevSeen < 10000) return;
-        spamTracker.receivedHashes.set(dupKey, now);
-        const spamScore = clientSpamScore(text);
-        if (spamScore >= 60 && !isFriend(fromId)) {
-          return;
-        }
-
-        // Cache sender profile so Spam inbox shows name & avatar
-        if (!peers.has(fromId)) {
-          peers.set(fromId, {
+          persistSocial();
+          syncPeerMarkers();
+          if (panelOpen && activeTab === 'friends') renderPanel();
+        })
+        .on('broadcast', { event: 'friend_request' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId] || isFriend(fromId)) return;
+          social.incoming[fromId] = {
             id: fromId,
             name: String(payload.name || 'Walker').slice(0, 24),
             avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : DEFAULT_AVATAR,
-            lng: NaN,
-            lat: NaN,
-            ts: Date.now(),
-          });
-        }
-        const loc = sanitizeLocationPayload(payload.location);
-        const msg = {
-          id: String(payload.id || genId()),
-          from: fromId,
-          to: myId,
-          text,
-          ts: Number(payload.ts) || Date.now(),
-        };
-        if (loc) msg.location = loc;
-        recordMessage(fromId, msg);
-
-        const friendMsg = isFriend(fromId) && spamScore < 30;
-        const viewingThisThread = panelOpen && activeChatPeerId === fromId && ((friendMsg && activeTab === 'chat') || (!friendMsg && activeTab === 'spam'));
-        if (!viewingThisThread) {
-          if (friendMsg) {
-            social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + 1;
-            showToast(`${payload.name || 'Friend'}: ${text.slice(0, 32)}`);
-          } else {
-            // Non-friend message goes straight into the Spam text box!
-            social.unreadSpam[fromId] = (social.unreadSpam[fromId] || 0) + 1;
-            showToast(`New spam message from ${payload.name || 'Stranger'}`);
+            ts: Number(payload.ts) || Date.now(),
+          };
+          persistSocial();
+          updateBadges();
+          showToast(`Friend request from ${social.incoming[fromId].name}`);
+          if (panelOpen && activeTab === 'requests') renderPanel();
+        })
+        .on('broadcast', { event: 'friend_accept' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId]) return;
+          delete social.outgoing[fromId];
+          delete social.incoming[fromId];
+          const live = peers.get(fromId);
+          social.friends[fromId] = {
+            id: fromId,
+            name: String(payload.name || live?.name || 'Walker').slice(0, 24),
+            avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : (live?.avatarUrl || DEFAULT_AVATAR),
+            lng: live?.lng ?? null,
+            lat: live?.lat ?? null,
+            lastSeen: Date.now(),
+          };
+          if (social.unreadSpam[fromId]) {
+            social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + social.unreadSpam[fromId];
+            delete social.unreadSpam[fromId];
           }
           persistSocial();
-        }
-        updateBadges();
-        if (panelOpen) renderPanel();
-      })
-      .subscribe(async (status) => {
-        channelConnected = status === 'SUBSCRIBED';
-        document.getElementById('online-dot').classList.toggle('off', !channelConnected);
-        if (channelConnected && isPageActive()) {
-          try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
-          await trackPresence();
-        }
-      });
+          syncPeerMarkers();
+          updateBadges();
+          showToast(`${social.friends[fromId].name} accepted!`);
+          if (panelOpen) renderPanel();
+        })
+        .on('broadcast', { event: 'dm' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId]) return;
+          const text = String(payload.text || '').trim().slice(0, 400);
+          if (!text) return;
+
+          // Drop obvious spam floods / high-risk scam payloads on Realtime receive
+          const dupKey = `${fromId}:${text.toLowerCase()}`;
+          const prevSeen = spamTracker.receivedHashes.get(dupKey) || 0;
+          const now = Date.now();
+          if (now - prevSeen < 10000) return;
+          spamTracker.receivedHashes.set(dupKey, now);
+          const spamScore = clientSpamScore(text);
+          if (spamScore >= 60 && !isFriend(fromId)) {
+            return;
+          }
+
+          // Cache sender profile so Spam inbox shows name & avatar
+          if (!peers.has(fromId)) {
+            peers.set(fromId, {
+              id: fromId,
+              name: String(payload.name || 'Walker').slice(0, 24),
+              avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : DEFAULT_AVATAR,
+              lng: NaN,
+              lat: NaN,
+              ts: Date.now(),
+            });
+          }
+          const loc = sanitizeLocationPayload(payload.location);
+          const msg = {
+            id: String(payload.id || genId()),
+            from: fromId,
+            to: myId,
+            text,
+            ts: Number(payload.ts) || Date.now(),
+          };
+          if (loc) msg.location = loc;
+          recordMessage(fromId, msg);
+
+          const friendMsg = isFriend(fromId) && spamScore < 30;
+          const viewingThisThread = panelOpen && activeChatPeerId === fromId && ((friendMsg && activeTab === 'chat') || (!friendMsg && activeTab === 'spam'));
+          if (!viewingThisThread) {
+            if (friendMsg) {
+              social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + 1;
+              showToast(`${payload.name || 'Friend'}: ${text.slice(0, 32)}`);
+            } else {
+              // Non-friend message goes straight into the Spam text box!
+              social.unreadSpam[fromId] = (social.unreadSpam[fromId] || 0) + 1;
+              showToast(`New spam message from ${payload.name || 'Stranger'}`);
+            }
+            persistSocial();
+          }
+          updateBadges();
+          if (panelOpen) renderPanel();
+        })
+        .subscribe(async (status) => {
+          channelConnected = status === 'SUBSCRIBED';
+          document.getElementById('online-dot').classList.toggle('off', !channelConnected);
+          if (channelConnected && isPageActive()) {
+            try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+            await trackPresence();
+          }
+        });
+      return channel;
+    }
+
+    if (!STRICT_REAL_DEVICE_GATE) {
+      connectRealtimeChannel();
+    }
 
     // Badges
     function setBadge(id, count) {
@@ -2045,21 +2297,33 @@
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
-      const shareBtn = document.createElement('button');
-      shareBtn.type = 'button';
-      shareBtn.className = 'mini-btn primary';
-      shareBtn.textContent = 'SHARE LINK';
-      shareBtn.addEventListener('click', () => shareTargetExternally(getFocusedTarget()));
+      if (target.kind === 'player' && target.isSelf && !hasRealGps) {
+        const gpsNeedBtn = document.createElement('button');
+        gpsNeedBtn.type = 'button';
+        gpsNeedBtn.className = 'mini-btn primary';
+        gpsNeedBtn.textContent = 'ENABLE GPS';
+        gpsNeedBtn.addEventListener('click', () => {
+          closeShareCard();
+          locateUser({ fly: true, announce: true });
+        });
+        actions.append(gpsNeedBtn);
+      } else {
+        const shareBtn = document.createElement('button');
+        shareBtn.type = 'button';
+        shareBtn.className = 'mini-btn primary';
+        shareBtn.textContent = 'SHARE LINK';
+        shareBtn.addEventListener('click', () => shareTargetExternally(getFocusedTarget()));
 
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'mini-btn gold';
-      copyBtn.textContent = 'COPY LINK';
-      copyBtn.addEventListener('click', async () => {
-        const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
-        showToast(copied ? 'Location link copied!' : 'Could not copy link');
-      });
-      actions.append(shareBtn, copyBtn);
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'mini-btn gold';
+        copyBtn.textContent = 'COPY LINK';
+        copyBtn.addEventListener('click', async () => {
+          const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
+          showToast(copied ? 'Location link copied!' : 'Could not copy link');
+        });
+        actions.append(shareBtn, copyBtn);
+      }
 
       if (focusState.type !== 'self') {
         const selfBtn = document.createElement('button');
@@ -2693,31 +2957,49 @@
       }
     }
 
-    // GPS Location + Live Tracking
+    // GPS Location + Real-Device Verified Live Tracking (never spawns without real GPS)
     function locateUser({ fly = true, announce = false } = {}) {
       const gpsBtn = document.getElementById('gps-locate-btn');
+      if (isAutomatedBrowser()) {
+        if (announce) showToast('Real device required to spawn');
+        syncPeerMarkers();
+        return;
+      }
       if (!navigator.geolocation) {
-        placeUserPin(myLngLat[0], myLngLat[1]);
-        trackPresence();
-        if (announce) showToast('GPS unavailable');
+        if (announce) showToast('Real GPS required to spawn your Bibo');
+        syncPeerMarkers();
         return;
       }
       if (gpsBtn) gpsBtn.dataset.locating = '1';
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
+        async (pos) => {
           if (gpsBtn) delete gpsBtn.dataset.locating;
+          const { longitude: lng, latitude: lat, accuracy } = pos.coords;
+          const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
+          if (!isValidRealGps(lng, lat, acc)) {
+            if (announce) showToast('Waiting for accurate GPS fix...');
+            syncPeerMarkers();
+            return;
+          }
           hasRealGps = true;
-          const { longitude: lng, latitude: lat } = pos.coords;
-          placeUserPin(lng, lat);
+          lastGpsAccuracy = acc;
           if (fly) map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.6 });
+          if (STRICT_REAL_DEVICE_GATE) {
+            const ok = await verifyRealDeviceForSpawn(lng, lat, acc, { announce });
+            if (!ok) {
+              syncPeerMarkers();
+              return;
+            }
+          }
+          placeUserPin(lng, lat);
+          syncPeerMarkers();
           trackPresence();
           if (announce) showToast('Located!');
         },
         () => {
           if (gpsBtn) delete gpsBtn.dataset.locating;
-          if (!userMarker) placeUserPin(myLngLat[0], myLngLat[1]);
-          trackPresence();
-          if (announce) showToast('Location permission needed');
+          syncPeerMarkers();
+          if (announce) showToast('Enable GPS to spawn your Bibo');
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
       );
@@ -2732,6 +3014,11 @@
     map.once('load', () => {
       updateBadges();
       syncFocusVisuals();
+      if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
+        ensureAuthSession()
+          .then(() => connectRealtimeChannel())
+          .catch(() => {});
+      }
       if (initialSharedLoc) {
         focusPoint(initialSharedLoc.lng, initialSharedLoc.lat, {
           label: initialSharedLoc.label,
