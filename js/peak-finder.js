@@ -7,7 +7,7 @@
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';
-const PEAK_CACHE_KEY = 'bibo_area_peak_v2';
+const PEAK_CACHE_KEY = 'bibo_area_peak_v3';
 const TPL_TTL_MS = 12 * 60 * 60 * 1000;
 const PEAK_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PEAK_CACHE_ENTRIES = 12;
@@ -233,6 +233,63 @@ async function findHighestTerrariumPeak(
 ) {
   const decodePng = decodePngImpl || decodePngInBrowser;
   const maxDistM = radiusKm * 1000;
+
+  // Fast single-stage native z=12 (~30m/px) scan for local radii (<= 10 km, typically 4-6 tiles!)
+  if (radiusKm <= 10) {
+    const z12Tiles = tilesCoveringRadius(lng, lat, radiusKm, 12, 9);
+    let best = null;
+    let okCount = 0;
+    await Promise.all(
+      z12Tiles.map(async ({ x, y, z }) => {
+        const url = TERRARIUM_URL_TPL
+          .replace('{z}', String(z))
+          .replace('{x}', String(x))
+          .replace('{y}', String(y));
+        try {
+          const res = await fetchImpl(url, signal ? { signal } : undefined);
+          if (!res.ok) return;
+          const decoded = await decodePng(res);
+          if (!decoded?.data) return;
+          okCount += 1;
+          const tileBest = scanTerrariumTile(
+            decoded.data,
+            decoded.width,
+            decoded.height,
+            x,
+            y,
+            z,
+            lng,
+            lat,
+            maxDistM,
+            {
+              bpp: decoded.bpp || 4,
+              maxSpikeJumpM: 65,
+              minSupportNeighbors: 3,
+            }
+          );
+          if (tileBest && (!best || tileBest.ele > best.ele)) {
+            best = tileBest;
+          }
+        } catch {}
+      })
+    );
+    if (!best || !Number.isFinite(best.ele) || best.ele <= 1) {
+      return { peak: null, okCount };
+    }
+    return {
+      peak: {
+        name: '',
+        ele: Math.round(best.ele),
+        lng: best.lng,
+        lat: best.lat,
+        distM: best.distM ?? haversineMeters(lng, lat, best.lng, best.lat),
+        peakClass: 'peak',
+        source: 'terrarium',
+      },
+      okCount,
+    };
+  }
+
   const coarseTiles = tilesCoveringRadius(lng, lat, radiusKm, 8, 9);
   const buckets = new Map();
   let okCount = 0;
@@ -659,13 +716,15 @@ export function selectHighestPeak(candidates, lng, lat, radiusKm) {
   return best;
 }
 
-async function resolveLabelNearSummit(tpl, summitLng, summitLat, fetchImpl, signal) {
+async function resolveLabelNearSummit(tpl, summitLng, summitLat, fetchImpl, signal, radiusKm = 5) {
   if (!tpl) return '';
   const t = lonLatToTile(summitLng, summitLat, 12);
   const url = tpl
     .replace('{z}', '12')
     .replace('{x}', String(t.x))
     .replace('{y}', String(t.y));
+  const peakMaxM = radiusKm <= 10 ? 1200 : 2500;
+  const placeMaxM = radiusKm <= 10 ? 2200 : 4000;
   try {
     const res = await fetchImpl(url, signal ? { signal } : undefined);
     if (!res.ok) return '';
@@ -682,13 +741,13 @@ async function resolveLabelNearSummit(tpl, summitLng, summitLat, fetchImpl, sign
       if (item.layer === 'mountain_peak') {
         const cls = typeof item.props.class === 'string' ? item.props.class.toLowerCase() : '';
         if (cls && cls !== 'peak' && cls !== 'volcano') continue;
-        if (d <= 2500 && (!bestPeak || d < bestPeak.d)) {
+        if (d <= peakMaxM && (!bestPeak || d < bestPeak.d)) {
           bestPeak = { name, d };
         }
       } else if (item.layer === 'place' || item.layer === 'park') {
         const cls = typeof item.props.class === 'string' ? item.props.class.toLowerCase() : '';
         if (cls === 'country' || cls === 'state' || cls === 'province' || cls === 'continent') continue;
-        if (d <= 4000 && (!bestPlace || d < bestPlace.d)) {
+        if (d <= placeMaxM && (!bestPlace || d < bestPlace.d)) {
           bestPlace = { name, d };
         }
       }
@@ -699,16 +758,17 @@ async function resolveLabelNearSummit(tpl, summitLng, summitLat, fetchImpl, sign
   return '';
 }
 
-function peakCellKey(lng, lat) {
-  return `${Math.round(lat * 20)},${Math.round(lng * 20)}`;
+function peakCellKey(lng, lat, radiusKm = 5) {
+  const scale = radiusKm <= 10 ? 100 : 20;
+  return `${radiusKm}:${Math.round(lat * scale)},${Math.round(lng * scale)}`;
 }
 
-function readCachedPeak(lng, lat) {
+function readCachedPeak(lng, lat, radiusKm = 5) {
   const raw = safeStorageGet(PEAK_CACHE_KEY);
   if (!raw) return undefined;
   try {
     const map = JSON.parse(raw);
-    const entry = map?.[peakCellKey(lng, lat)];
+    const entry = map?.[peakCellKey(lng, lat, radiusKm)];
     if (!entry || Date.now() - Number(entry.ts || 0) > PEAK_TTL_MS) return undefined;
     if (!entry.peak) return null;
     const pk = entry.peak;
@@ -721,11 +781,11 @@ function readCachedPeak(lng, lat) {
   }
 }
 
-function writeCachedPeak(lng, lat, peak) {
+function writeCachedPeak(lng, lat, peak, radiusKm = 5) {
   try {
     const raw = safeStorageGet(PEAK_CACHE_KEY);
     const map = raw ? JSON.parse(raw) : {};
-    const key = peakCellKey(lng, lat);
+    const key = peakCellKey(lng, lat, radiusKm);
     map[key] = {
       ts: Date.now(),
       peak: peak
@@ -736,7 +796,7 @@ function writeCachedPeak(lng, lat, peak) {
             lat: peak.lat,
             peakClass: peak.peakClass || 'peak',
             source: peak.source || 'hybrid',
-            radiusKm: peak.radiusKm || 50,
+            radiusKm: peak.radiusKm || radiusKm,
           }
         : null,
     };
@@ -786,7 +846,8 @@ async function fetchOsmPeaks(lng, lat, radiusKm, { fetchImpl, signal } = {}) {
   } catch {
     return { tpl: null, peaks: [], okCount: 0 };
   }
-  const primaryTiles = tilesCoveringRadius(lng, lat, radiusKm, 9, 9);
+  const zoom = radiusKm <= 10 ? 12 : 9;
+  const primaryTiles = tilesCoveringRadius(lng, lat, radiusKm, zoom, 9);
   let res = await fetchPeaksForTiles(tpl, primaryTiles, fetchImpl, signal);
   if (res.staleTemplate && res.peaks.length === 0) {
     try {
@@ -808,14 +869,16 @@ export function reconcileDemAndOsmPeak(demPeak, osmPeaks, lng, lat, radiusKm) {
     return { ...demPeak, source: 'terrarium' };
   }
 
-  // 1) Find highest named OSM peak near the physical Terrarium summit (within 3.5km)
+  // 1) Find highest named OSM peak near the physical Terrarium summit
+  const matchDistM = Math.min(3500, Math.max(1000, radiusKm * 200));
+  const matchEleDiffM = radiusKm <= 10 ? 30 : 45;
   let matchedNamed = null;
   for (const pk of osmPeaks) {
     if (!pk?.name || !Number.isFinite(pk.ele)) continue;
     const distToUser = haversineMeters(lng, lat, pk.lng, pk.lat);
     if (distToUser > radiusKm * 1000) continue;
     const distToDem = haversineMeters(demPeak.lng, demPeak.lat, pk.lng, pk.lat);
-    if (distToDem <= 3500 && Math.abs(pk.ele - demPeak.ele) <= 45) {
+    if (distToDem <= matchDistM && Math.abs(pk.ele - demPeak.ele) <= matchEleDiffM) {
       if (!matchedNamed || pk.ele > matchedNamed.ele) {
         matchedNamed = { ...pk, distM: distToUser };
       }
@@ -848,8 +911,8 @@ export async function findHighestPeakInArea(
   lng,
   lat,
   {
-    radiusKm = 50,
-    fallbackRadiusKm = 100,
+    radiusKm = 5,
+    fallbackRadiusKm = 5,
     fetchImpl = globalThis.fetch,
     decodePngImpl = null,
     useTerrarium = true,
@@ -861,7 +924,7 @@ export async function findHighestPeakInArea(
   if (typeof fetchImpl !== 'function') return null;
 
   if (useCache) {
-    const cached = readCachedPeak(lng, lat);
+    const cached = readCachedPeak(lng, lat, radiusKm);
     if (cached !== undefined) return cached;
   }
 
@@ -877,23 +940,24 @@ export async function findHighestPeakInArea(
   let winner = reconcileDemAndOsmPeak(demRes.peak, osmRes.peaks, lng, lat, radiusKm);
 
   if (winner) {
-    // If Terrarium won without an OSM mountain_peak name, check 1 z12 tile for an untagged peak or nearby town!
+    // If Terrarium won without an OSM mountain_peak name, check 1 z12 tile for an untagged peak or nearby place!
     if (!winner.name && osmRes.tpl) {
       const nearLabel = await resolveLabelNearSummit(
         osmRes.tpl,
         winner.lng,
         winner.lat,
         fetchImpl,
-        signal
+        signal,
+        radiusKm
       );
       if (nearLabel) winner = { ...winner, name: nearLabel };
     }
     const result = { ...winner, radiusKm };
-    if (useCache) writeCachedPeak(lng, lat, result);
+    if (useCache) writeCachedPeak(lng, lat, result, radiusKm);
     return result;
   }
 
-  // Fallback for very flat plains / coastal waters: check wider OSM z8 radius
+  // Optional wider fallback only when caller explicitly requests fallbackRadiusKm > radiusKm
   if (fallbackRadiusKm > radiusKm && osmRes.tpl) {
     const widerTiles = tilesCoveringRadius(lng, lat, fallbackRadiusKm, 8, 9);
     const widerRes = await fetchPeaksForTiles(osmRes.tpl, widerTiles, fetchImpl, signal);
@@ -901,12 +965,12 @@ export async function findHighestPeakInArea(
     const best = selectHighestPeak(widerRes.peaks, lng, lat, fallbackRadiusKm);
     if (best) {
       const result = { ...best, source: 'osm', radiusKm: fallbackRadiusKm };
-      if (useCache) writeCachedPeak(lng, lat, result);
+      if (useCache) writeCachedPeak(lng, lat, result, radiusKm);
       return result;
     }
   }
 
-  if (useCache && totalOk > 0) writeCachedPeak(lng, lat, null);
+  if (useCache && totalOk > 0) writeCachedPeak(lng, lat, null, radiusKm);
   return null;
 }
 

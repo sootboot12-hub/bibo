@@ -555,16 +555,17 @@ function buildCorridorTiles(startLngLat, goalLngLat, directM) {
     tiles = computeGrid(z);
   }
 
-  // Always add fine z=12 summit + start tiles when routing on z10/z11 so mountain park
-  // roads (e.g. Summit Road) and local trailheads stitch right up to the peak!
-  if (z < 12) {
+  // Always add fine summit + start detail tiles (z13 for <= 7km local peaks so park trails
+  // connect right up to the hilltop; z12 for longer mountain routes!)
+  const fineZ = directM <= 7000 ? 13 : 12;
+  if (z < fineZ) {
     const seen = new Set(tiles.map((t) => `${t.z}/${t.x}/${t.y}`));
     for (const [lng, lat] of [goalLngLat, startLngLat]) {
-      const fine = lonLatToTile(lng, lat, 12);
-      const k = `12/${fine.x}/${fine.y}`;
+      const fine = lonLatToTile(lng, lat, fineZ);
+      const k = `${fineZ}/${fine.x}/${fine.y}`;
       if (!seen.has(k)) {
         seen.add(k);
-        tiles.push({ x: fine.x, y: fine.y, z: 12 });
+        tiles.push({ x: fine.x, y: fine.y, z: fineZ });
       }
     }
   }
