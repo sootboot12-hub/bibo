@@ -1,10 +1,13 @@
-// bibo.run — Zero-dependency Highest Peak in Area finder
-// Queries OpenFreeMap's existing planet vector tiles (`mountain_peak` layer) directly
-// without adding terrain/elevation map overlays or external rate-limited APIs.
+// bibo.run — Zero-dependency Hybrid Highest Peak in Area finder
+// Combines AWS Terrarium global elevation tiles (true physical highest peak everywhere,
+// 2-stage coarse z8 -> pinpoint z12 with 3x3 spike/sea-level-wrap filtering) with
+// OpenFreeMap planet vector tiles (`mountain_peak` & nearby `place` names).
+// No terrain/elevation overlays are added to the map; strictly finds the area's highest peak.
 
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
+const TERRARIUM_URL_TPL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';
-const PEAK_CACHE_KEY = 'bibo_area_peak_v1';
+const PEAK_CACHE_KEY = 'bibo_area_peak_v2';
 const TPL_TTL_MS = 12 * 60 * 60 * 1000;
 const PEAK_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PEAK_CACHE_ENTRIES = 12;
@@ -102,7 +105,252 @@ export function tilesCoveringRadius(lng, lat, radiusKm, z, maxTiles = 9) {
   return out;
 }
 
-// Minimal MVT (Mapbox Vector Tile v2) protobuf decoder — extracts ONLY `mountain_peak` points
+// --- AWS Terrarium RGB Elevation Decoding & Spike-Resistant Scanner ---
+export function decodeTerrariumElevation(r, g, b) {
+  return r * 256 + g + b / 256 - 32768;
+}
+
+// Scans a decoded Terrarium RGBA/RGB grid, rejecting single-pixel SRTM spikes and
+// Terrarium R=127/128 sea-level wrap artifacts (+256m) via 3x3 neighbor support.
+export function scanTerrariumTile(
+  rgba,
+  width,
+  height,
+  tx,
+  ty,
+  z,
+  originLng,
+  originLat,
+  maxDistM,
+  { bpp = 4, maxSpikeJumpM = 80, minSupportNeighbors = 3, collectBuckets = null } = {}
+) {
+  if (!rgba || width <= 0 || height <= 0) return null;
+  const grid = new Float32Array(width * height);
+  for (let i = 0, p = 0; i < grid.length; i++, p += bpp) {
+    grid[i] = decodeTerrariumElevation(rgba[p], rgba[p + 1], rgba[p + 2]);
+  }
+
+  let best = null;
+  for (let py = 0; py < height; py++) {
+    for (let px = 0; px < width; px++) {
+      const ele = grid[py * width + px];
+      if (ele <= 1 || ele > 8900) continue;
+      if (!collectBuckets && best && ele <= best.ele) continue;
+
+      // 3x3 neighborhood consistency check: real terrain summits have sloping neighbors,
+      // whereas Terrarium 0m coastline wrap glitches (+256m) or radar spikes jump abruptly.
+      let support = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = py + dy;
+        if (ny < 0 || ny >= height) continue;
+        const rowOff = ny * width;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = px + dx;
+          if (nx < 0 || nx >= width) continue;
+          if (ele - grid[rowOff + nx] <= maxSpikeJumpM) support++;
+        }
+      }
+      if (support < minSupportNeighbors) continue;
+
+      const [plng, plat] = tilePxToLonLat(tx, ty, z, px + 0.5, py + 0.5, width);
+      const distM = haversineMeters(originLng, originLat, plng, plat);
+      if (distM > maxDistM) continue;
+
+      if (collectBuckets) {
+        const ck = `${Math.round(plat * 20)},${Math.round(plng * 20)}`;
+        const prev = collectBuckets.get(ck);
+        if (!prev || ele > prev.ele) {
+          collectBuckets.set(ck, { ele, lng: plng, lat: plat, distM });
+        }
+      }
+      if (!best || ele > best.ele) {
+        best = { ele, lng: plng, lat: plat, distM };
+      }
+    }
+  }
+  return best;
+}
+
+async function decodePngInBrowser(res) {
+  if (typeof res.blob !== 'function') return null;
+  const blob = await res.blob();
+
+  if (typeof createImageBitmap === 'function') {
+    const bmp = await createImageBitmap(blob);
+    try {
+      const w = bmp.width;
+      const h = bmp.height;
+      let ctx = null;
+      if (typeof OffscreenCanvas !== 'undefined') {
+        const c = new OffscreenCanvas(w, h);
+        ctx = c.getContext('2d', { willReadFrequently: true });
+      } else if (typeof document !== 'undefined') {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        ctx = c.getContext('2d', { willReadFrequently: true });
+      }
+      if (!ctx) return null;
+      ctx.drawImage(bmp, 0, 0);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      return { width: w, height: h, data: imgData.data, bpp: 4 };
+    } finally {
+      bmp.close?.();
+    }
+  }
+
+  if (typeof document !== 'undefined' && typeof Image !== 'undefined' && typeof URL?.createObjectURL === 'function') {
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objUrl;
+      });
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0);
+      const imgData = ctx.getImageData(0, 0, c.width, c.height);
+      return { width: c.width, height: c.height, data: imgData.data, bpp: 4 };
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  return null;
+}
+
+async function findHighestTerrariumPeak(
+  lng,
+  lat,
+  radiusKm,
+  { fetchImpl, decodePngImpl, signal, extraSeedPoints = [] } = {}
+) {
+  const decodePng = decodePngImpl || decodePngInBrowser;
+  const maxDistM = radiusKm * 1000;
+  const coarseTiles = tilesCoveringRadius(lng, lat, radiusKm, 8, 9);
+  const buckets = new Map();
+  let okCount = 0;
+
+  await Promise.all(
+    coarseTiles.map(async ({ x, y, z }) => {
+      const url = TERRARIUM_URL_TPL
+        .replace('{z}', String(z))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
+      try {
+        const res = await fetchImpl(url, signal ? { signal } : undefined);
+        if (!res.ok) return;
+        const decoded = await decodePng(res);
+        if (!decoded?.data) return;
+        okCount += 1;
+        scanTerrariumTile(
+          decoded.data,
+          decoded.width,
+          decoded.height,
+          x,
+          y,
+          z,
+          lng,
+          lat,
+          maxDistM,
+          {
+            bpp: decoded.bpp || 4,
+            maxSpikeJumpM: 160,
+            minSupportNeighbors: 2,
+            collectBuckets: buckets,
+          }
+        );
+      } catch {}
+    })
+  );
+
+  // Pick top 3 spatially distinct coarse peaks (>6km apart) for pinpoint z12 (~30m) refinement
+  const ranked = Array.from(buckets.values()).sort((a, b) => b.ele - a.ele);
+  const seeds = [];
+  for (const cand of ranked) {
+    if (seeds.every((s) => haversineMeters(s.lng, s.lat, cand.lng, cand.lat) > 6000)) {
+      seeds.push(cand);
+      if (seeds.length >= 3) break;
+    }
+  }
+  for (const pt of extraSeedPoints) {
+    if (pt && Number.isFinite(pt.lng) && Number.isFinite(pt.lat)) {
+      seeds.push({ lng: pt.lng, lat: pt.lat, ele: pt.ele || 0 });
+    }
+  }
+  if (!seeds.length) return { peak: null, okCount };
+
+  // Stage 2: Refine candidate summits at z=12 (~30m/px) — ONLY trust z12-verified heights
+  const uniqueZ12 = new Map();
+  for (const s of seeds) {
+    const t = lonLatToTile(s.lng, s.lat, 12);
+    const key = `${t.x},${t.y}`;
+    if (!uniqueZ12.has(key)) uniqueZ12.set(key, { x: t.x, y: t.y, z: 12 });
+  }
+
+  let verifiedBest = null;
+  let refinedOk = 0;
+  await Promise.all(
+    Array.from(uniqueZ12.values()).map(async ({ x, y, z }) => {
+      const url = TERRARIUM_URL_TPL
+        .replace('{z}', String(z))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
+      try {
+        const res = await fetchImpl(url, signal ? { signal } : undefined);
+        if (!res.ok) return;
+        const decoded = await decodePng(res);
+        if (!decoded?.data) return;
+        refinedOk += 1;
+        const tileBest = scanTerrariumTile(
+          decoded.data,
+          decoded.width,
+          decoded.height,
+          x,
+          y,
+          z,
+          lng,
+          lat,
+          maxDistM,
+          {
+            bpp: decoded.bpp || 4,
+            maxSpikeJumpM: 75,
+            minSupportNeighbors: 3,
+          }
+        );
+        if (tileBest && (!verifiedBest || tileBest.ele > verifiedBest.ele)) {
+          verifiedBest = tileBest;
+        }
+      } catch {}
+    })
+  );
+
+  // Fall back to coarse z8 winner only if all z12 requests failed
+  const winner = verifiedBest || (refinedOk === 0 ? seeds[0] : null);
+  if (!winner || !Number.isFinite(winner.ele) || winner.ele <= 1) {
+    return { peak: null, okCount: okCount + refinedOk };
+  }
+  return {
+    peak: {
+      name: '',
+      ele: Math.round(winner.ele),
+      lng: winner.lng,
+      lat: winner.lat,
+      distM: winner.distM ?? haversineMeters(lng, lat, winner.lng, winner.lat),
+      peakClass: 'peak',
+      source: 'terrarium',
+    },
+    okCount: okCount + refinedOk,
+  };
+}
+
+// --- Minimal MVT (Mapbox Vector Tile v2) Protobuf Decoder for OpenFreeMap ---
 function readVarint(buf, pos) {
   let val = 0;
   let mul = 1;
@@ -199,9 +447,9 @@ function extractElevationM(props) {
   return null;
 }
 
-export function decodeMountainPeaksFromMvt(bytes, tx, ty, z) {
+function decodePointLayersFromMvt(bytes, tx, ty, z, allowedLayers) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0) return [];
-  const peaks = [];
+  const out = [];
   let p = 0;
 
   while (p < bytes.length) {
@@ -253,7 +501,7 @@ export function decodeMountainPeaksFromMvt(bytes, tx, ty, z) {
       }
     }
 
-    if (layerName !== 'mountain_peak') continue;
+    if (!allowedLayers.has(layerName)) continue;
 
     for (const [fs, fe] of featureRanges) {
       let fp = fs;
@@ -292,7 +540,6 @@ export function decodeMountainPeaksFromMvt(bytes, tx, ty, z) {
         }
       }
 
-      // Only Point features (GeomType.POINT === 1) with MoveTo command
       if (geomType !== 1 || geom.length < 3 || (geom[0] & 7) !== 1) continue;
 
       const props = {};
@@ -301,28 +548,37 @@ export function decodeMountainPeaksFromMvt(bytes, tx, ty, z) {
         if (k !== undefined) props[k] = values[tags[i + 1]];
       }
 
-      // Skip mountain passes / saddles — only keep actual peaks & volcanoes
-      const cls = typeof props.class === 'string' ? props.class.toLowerCase() : '';
-      if (cls && cls !== 'peak' && cls !== 'volcano') continue;
-
-      const ele = extractElevationM(props);
-      if (ele === null) continue;
-
       const px = zigzag(geom[1]);
       const py = zigzag(geom[2]);
       const [lng, lat] = tilePxToLonLat(tx, ty, z, px, py, extent || 4096);
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
 
-      peaks.push({
-        name: extractPeakName(props),
-        ele,
-        lng,
-        lat,
-        peakClass: cls || 'peak',
-      });
+      out.push({ layer: layerName, props, lng, lat });
     }
   }
 
+  return out;
+}
+
+const PEAK_ONLY_LAYERS = new Set(['mountain_peak']);
+const LABEL_LAYERS = new Set(['mountain_peak', 'place', 'park']);
+
+export function decodeMountainPeaksFromMvt(bytes, tx, ty, z) {
+  const raw = decodePointLayersFromMvt(bytes, tx, ty, z, PEAK_ONLY_LAYERS);
+  const peaks = [];
+  for (const item of raw) {
+    const cls = typeof item.props.class === 'string' ? item.props.class.toLowerCase() : '';
+    if (cls && cls !== 'peak' && cls !== 'volcano') continue;
+    const ele = extractElevationM(item.props);
+    if (ele === null) continue;
+    peaks.push({
+      name: extractPeakName(item.props),
+      ele,
+      lng: item.lng,
+      lat: item.lat,
+      peakClass: cls || 'peak',
+    });
+  }
   return peaks;
 }
 
@@ -390,8 +646,6 @@ export function selectHighestPeak(candidates, lng, lat, radiusKm) {
     if (eleDiff > 1) {
       best = { ...pk, distM };
     } else if (Math.abs(eleDiff) <= 1) {
-      // On exact tie (or 1m rounding difference), prefer a named peak over unnamed spot elevation,
-      // then higher exact elevation, then closer distance.
       const pkNamed = Boolean(pk.name);
       const bestNamed = Boolean(best.name);
       if (pkNamed !== bestNamed) {
@@ -403,6 +657,46 @@ export function selectHighestPeak(candidates, lng, lat, radiusKm) {
   }
 
   return best;
+}
+
+async function resolveLabelNearSummit(tpl, summitLng, summitLat, fetchImpl, signal) {
+  if (!tpl) return '';
+  const t = lonLatToTile(summitLng, summitLat, 12);
+  const url = tpl
+    .replace('{z}', '12')
+    .replace('{x}', String(t.x))
+    .replace('{y}', String(t.y));
+  try {
+    const res = await fetchImpl(url, signal ? { signal } : undefined);
+    if (!res.ok) return '';
+    const raw = new Uint8Array(await res.arrayBuffer());
+    const bytes = await maybeGunzip(raw);
+    const items = decodePointLayersFromMvt(bytes, t.x, t.y, 12, LABEL_LAYERS);
+
+    let bestPeak = null;
+    let bestPlace = null;
+    for (const item of items) {
+      const name = extractPeakName(item.props);
+      if (!name) continue;
+      const d = haversineMeters(summitLng, summitLat, item.lng, item.lat);
+      if (item.layer === 'mountain_peak') {
+        const cls = typeof item.props.class === 'string' ? item.props.class.toLowerCase() : '';
+        if (cls && cls !== 'peak' && cls !== 'volcano') continue;
+        if (d <= 2500 && (!bestPeak || d < bestPeak.d)) {
+          bestPeak = { name, d };
+        }
+      } else if (item.layer === 'place' || item.layer === 'park') {
+        const cls = typeof item.props.class === 'string' ? item.props.class.toLowerCase() : '';
+        if (cls === 'country' || cls === 'state' || cls === 'province' || cls === 'continent') continue;
+        if (d <= 4000 && (!bestPlace || d < bestPlace.d)) {
+          bestPlace = { name, d };
+        }
+      }
+    }
+    if (bestPeak) return bestPeak.name;
+    if (bestPlace) return `Near ${bestPlace.name}`;
+  } catch {}
+  return '';
 }
 
 function peakCellKey(lng, lat) {
@@ -441,6 +735,7 @@ function writeCachedPeak(lng, lat, peak) {
             lng: peak.lng,
             lat: peak.lat,
             peakClass: peak.peakClass || 'peak',
+            source: peak.source || 'hybrid',
             radiusKm: peak.radiusKm || 50,
           }
         : null,
@@ -484,6 +779,71 @@ async function fetchPeaksForTiles(tpl, tiles, fetchImpl, signal) {
   return { peaks: all, staleTemplate, okCount };
 }
 
+async function fetchOsmPeaks(lng, lat, radiusKm, { fetchImpl, signal } = {}) {
+  let tpl = null;
+  try {
+    tpl = await getTileTemplate(fetchImpl);
+  } catch {
+    return { tpl: null, peaks: [], okCount: 0 };
+  }
+  const primaryTiles = tilesCoveringRadius(lng, lat, radiusKm, 9, 9);
+  let res = await fetchPeaksForTiles(tpl, primaryTiles, fetchImpl, signal);
+  if (res.staleTemplate && res.peaks.length === 0) {
+    try {
+      tpl = await getTileTemplate(fetchImpl, { forceRefresh: true });
+      res = await fetchPeaksForTiles(tpl, primaryTiles, fetchImpl, signal);
+    } catch {
+      return { tpl: null, peaks: [], okCount: 0 };
+    }
+  }
+  return { tpl, peaks: res.peaks, okCount: res.okCount };
+}
+
+export function reconcileDemAndOsmPeak(demPeak, osmPeaks, lng, lat, radiusKm) {
+  const osmBest = selectHighestPeak(osmPeaks || [], lng, lat, radiusKm);
+  if (!demPeak) {
+    return osmBest ? { ...osmBest, source: 'osm' } : null;
+  }
+  if (!osmBest) {
+    return { ...demPeak, source: 'terrarium' };
+  }
+
+  // 1) Find highest named OSM peak near the physical Terrarium summit (within 3.5km)
+  let matchedNamed = null;
+  for (const pk of osmPeaks) {
+    if (!pk?.name || !Number.isFinite(pk.ele)) continue;
+    const distToUser = haversineMeters(lng, lat, pk.lng, pk.lat);
+    if (distToUser > radiusKm * 1000) continue;
+    const distToDem = haversineMeters(demPeak.lng, demPeak.lat, pk.lng, pk.lat);
+    if (distToDem <= 3500 && Math.abs(pk.ele - demPeak.ele) <= 45) {
+      if (!matchedNamed || pk.ele > matchedNamed.ele) {
+        matchedNamed = { ...pk, distM: distToUser };
+      }
+    }
+  }
+  if (matchedNamed) {
+    return {
+      ...matchedNamed,
+      source: 'hybrid',
+    };
+  }
+
+  // 2) If the overall highest named OSM peak is within 10m of DEM summit (e.g. SRTM cell averaging),
+  // prefer the named official summit!
+  if (osmBest.name && osmBest.ele >= demPeak.ele - 10) {
+    return {
+      ...osmBest,
+      source: 'hybrid',
+    };
+  }
+
+  // 3) Otherwise AWS Terrarium found a genuinely higher physical peak missing from OSM!
+  return {
+    ...demPeak,
+    source: 'terrarium',
+  };
+}
+
 export async function findHighestPeakInArea(
   lng,
   lat,
@@ -491,6 +851,8 @@ export async function findHighestPeakInArea(
     radiusKm = 50,
     fallbackRadiusKm = 100,
     fetchImpl = globalThis.fetch,
+    decodePngImpl = null,
+    useTerrarium = true,
     useCache = true,
     signal = undefined,
   } = {}
@@ -503,43 +865,42 @@ export async function findHighestPeakInArea(
     if (cached !== undefined) return cached;
   }
 
-  let tpl;
-  try {
-    tpl = await getTileTemplate(fetchImpl);
-  } catch {
-    return null;
-  }
+  // Run OpenFreeMap `mountain_peak` + AWS Terrarium global elevation scan in parallel!
+  const [osmRes, demRes] = await Promise.all([
+    fetchOsmPeaks(lng, lat, radiusKm, { fetchImpl, signal }),
+    useTerrarium
+      ? findHighestTerrariumPeak(lng, lat, radiusKm, { fetchImpl, decodePngImpl, signal })
+      : Promise.resolve({ peak: null, okCount: 0 }),
+  ]);
 
-  // Primary search at z=9 within radiusKm (typically 2-4 tiles, ~150-350ms)
-  const primaryTiles = tilesCoveringRadius(lng, lat, radiusKm, 9, 9);
-  let res = await fetchPeaksForTiles(tpl, primaryTiles, fetchImpl, signal);
+  let totalOk = osmRes.okCount + demRes.okCount;
+  let winner = reconcileDemAndOsmPeak(demRes.peak, osmRes.peaks, lng, lat, radiusKm);
 
-  // Self-heal once if OpenFreeMap rotated its weekly planet snapshot path
-  if (res.staleTemplate && res.peaks.length === 0) {
-    try {
-      tpl = await getTileTemplate(fetchImpl, { forceRefresh: true });
-      res = await fetchPeaksForTiles(tpl, primaryTiles, fetchImpl, signal);
-    } catch {
-      return null;
+  if (winner) {
+    // If Terrarium won without an OSM mountain_peak name, check 1 z12 tile for an untagged peak or nearby town!
+    if (!winner.name && osmRes.tpl) {
+      const nearLabel = await resolveLabelNearSummit(
+        osmRes.tpl,
+        winner.lng,
+        winner.lat,
+        fetchImpl,
+        signal
+      );
+      if (nearLabel) winner = { ...winner, name: nearLabel };
     }
-  }
-
-  let best = selectHighestPeak(res.peaks, lng, lat, radiusKm);
-  if (best) {
-    const result = { ...best, radiusKm };
+    const result = { ...winner, radiusKm };
     if (useCache) writeCachedPeak(lng, lat, result);
     return result;
   }
 
-  // Fallback for very flat plains: check wider radius on z=8 tiles
-  let totalOk = res.okCount;
-  if (fallbackRadiusKm > radiusKm) {
+  // Fallback for very flat plains / coastal waters: check wider OSM z8 radius
+  if (fallbackRadiusKm > radiusKm && osmRes.tpl) {
     const widerTiles = tilesCoveringRadius(lng, lat, fallbackRadiusKm, 8, 9);
-    const widerRes = await fetchPeaksForTiles(tpl, widerTiles, fetchImpl, signal);
+    const widerRes = await fetchPeaksForTiles(osmRes.tpl, widerTiles, fetchImpl, signal);
     totalOk += widerRes.okCount;
-    best = selectHighestPeak(widerRes.peaks, lng, lat, fallbackRadiusKm);
+    const best = selectHighestPeak(widerRes.peaks, lng, lat, fallbackRadiusKm);
     if (best) {
-      const result = { ...best, radiusKm: fallbackRadiusKm };
+      const result = { ...best, source: 'osm', radiusKm: fallbackRadiusKm };
       if (useCache) writeCachedPeak(lng, lat, result);
       return result;
     }
