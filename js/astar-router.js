@@ -1,0 +1,659 @@
+// bibo.run — Zero-dependency Client-Side A* (A-Star) Closest Route Finder
+// Builds a connected road & trail graph directly from OpenFreeMap `transportation`
+// vector tiles along the start->goal corridor and runs A* with an admissible
+// Haversine heuristic to find the shortest real road/path route to the peak.
+
+import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js';
+
+const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
+const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';
+const TPL_TTL_MS = 12 * 60 * 60 * 1000;
+
+const SKIP_TRANSPORT_CLASSES = new Set([
+  'rail',
+  'transit',
+  'ferry',
+  'aerialway',
+  'busway',
+  'raceway',
+]);
+
+const textDecoder = new TextDecoder('utf-8');
+let memTileTemplate = null;
+let memTileTemplateAt = 0;
+
+function safeStorageGet(key) {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, val) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, val);
+  } catch {}
+}
+
+function safeStorageRemove(key) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  } catch {}
+}
+
+function readVarint(buf, pos) {
+  let val = 0;
+  let mul = 1;
+  let p = pos;
+  while (p < buf.length) {
+    const b = buf[p++];
+    val += (b & 0x7f) * mul;
+    if (!(b & 0x80)) break;
+    mul *= 128;
+  }
+  return [val, p];
+}
+
+function zigzag(n) {
+  return (n >>> 1) ^ -(n & 1);
+}
+
+function skipField(buf, pos, wire) {
+  if (wire === 0) return readVarint(buf, pos)[1];
+  if (wire === 1) return pos + 8;
+  if (wire === 2) {
+    const [len, np] = readVarint(buf, pos);
+    return np + len;
+  }
+  if (wire === 5) return pos + 4;
+  return buf.length;
+}
+
+function parseMvtValue(buf, start, end) {
+  let p = start;
+  while (p < end) {
+    const [tag, np] = readVarint(buf, p);
+    p = np;
+    const field = tag >>> 3;
+    const wire = tag & 7;
+    if (field === 1 && wire === 2) {
+      const [len, s] = readVarint(buf, p);
+      return textDecoder.decode(buf.subarray(s, s + len));
+    }
+    if (field === 2 && wire === 5 && p + 4 <= end) {
+      return new DataView(buf.buffer, buf.byteOffset + p, 4).getFloat32(0, true);
+    }
+    if (field === 3 && wire === 1 && p + 8 <= end) {
+      return new DataView(buf.buffer, buf.byteOffset + p, 8).getFloat64(0, true);
+    }
+    if ((field === 4 || field === 5) && wire === 0) return readVarint(buf, p)[0];
+    if (field === 6 && wire === 0) return zigzag(readVarint(buf, p)[0]);
+    if (field === 7 && wire === 0) return Boolean(readVarint(buf, p)[0]);
+    p = skipField(buf, p, wire);
+  }
+  return null;
+}
+
+async function maybeGunzip(bytes) {
+  if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+  if (typeof DecompressionStream === 'undefined') return bytes;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const ab = await new Response(stream).arrayBuffer();
+    return new Uint8Array(ab);
+  } catch {
+    return bytes;
+  }
+}
+
+async function getTileTemplate(fetchImpl, { forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && memTileTemplate && now - memTileTemplateAt < TPL_TTL_MS) {
+    return memTileTemplate;
+  }
+  if (!forceRefresh) {
+    const raw = safeStorageGet(TPL_CACHE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.tpl && typeof parsed.tpl === 'string' && now - Number(parsed.ts || 0) < TPL_TTL_MS) {
+          memTileTemplate = parsed.tpl;
+          memTileTemplateAt = Number(parsed.ts);
+          return memTileTemplate;
+        }
+      } catch {}
+    }
+  } else {
+    memTileTemplate = null;
+    memTileTemplateAt = 0;
+    safeStorageRemove(TPL_CACHE_KEY);
+  }
+
+  const res = await fetchImpl(TILEJSON_URL, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`TileJSON fetch failed (${res.status})`);
+  const tj = await res.json();
+  const tpl = Array.isArray(tj?.tiles) && typeof tj.tiles[0] === 'string' ? tj.tiles[0] : null;
+  if (!tpl) throw new Error('TileJSON missing tiles template');
+  memTileTemplate = tpl;
+  memTileTemplateAt = now;
+  safeStorageSet(TPL_CACHE_KEY, JSON.stringify({ tpl, ts: now }));
+  return tpl;
+}
+
+// Decodes road & trail LineStrings from an OpenFreeMap MVT `transportation` layer
+export function decodeRoadsFromMvt(bytes, tx, ty, z) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return [];
+  const lines = [];
+  let p = 0;
+
+  while (p < bytes.length) {
+    const [tag, np] = readVarint(bytes, p);
+    p = np;
+    const field = tag >>> 3;
+    const wire = tag & 7;
+    if (field !== 3 || wire !== 2) {
+      p = skipField(bytes, p, wire);
+      continue;
+    }
+
+    const [layerLen, layerStart] = readVarint(bytes, p);
+    const layerEnd = Math.min(bytes.length, layerStart + layerLen);
+    p = layerEnd;
+
+    let lp = layerStart;
+    let layerName = '';
+    let extent = 4096;
+    const keys = [];
+    const values = [];
+    const featureRanges = [];
+
+    while (lp < layerEnd) {
+      const [lt, lnp] = readVarint(bytes, lp);
+      lp = lnp;
+      const lf = lt >>> 3;
+      const lw = lt & 7;
+      if (lf === 1 && lw === 2) {
+        const [sl, ss] = readVarint(bytes, lp);
+        layerName = textDecoder.decode(bytes.subarray(ss, ss + sl));
+        lp = ss + sl;
+      } else if (lf === 2 && lw === 2) {
+        const [fl, fs] = readVarint(bytes, lp);
+        featureRanges.push([fs, Math.min(layerEnd, fs + fl)]);
+        lp = fs + fl;
+      } else if (lf === 3 && lw === 2) {
+        const [kl, ks] = readVarint(bytes, lp);
+        keys.push(textDecoder.decode(bytes.subarray(ks, ks + kl)));
+        lp = ks + kl;
+      } else if (lf === 4 && lw === 2) {
+        const [vl, vs] = readVarint(bytes, lp);
+        values.push(parseMvtValue(bytes, vs, Math.min(layerEnd, vs + vl)));
+        lp = vs + vl;
+      } else if (lf === 5 && lw === 0) {
+        [extent, lp] = readVarint(bytes, lp);
+      } else {
+        lp = skipField(bytes, lp, lw);
+      }
+    }
+
+    if (layerName !== 'transportation') continue;
+
+    for (const [fs, fe] of featureRanges) {
+      let fp = fs;
+      let geomType = 0;
+      const tags = [];
+      const geom = [];
+      while (fp < fe) {
+        const [ft, fnp] = readVarint(bytes, fp);
+        fp = fnp;
+        const ff = ft >>> 3;
+        const fw = ft & 7;
+        if (ff === 2 && fw === 2) {
+          const [tl, ts] = readVarint(bytes, fp);
+          let tp = ts;
+          const te = Math.min(fe, ts + tl);
+          while (tp < te) {
+            const [tv, tnp] = readVarint(bytes, tp);
+            tags.push(tv);
+            tp = tnp;
+          }
+          fp = te;
+        } else if (ff === 3 && fw === 0) {
+          [geomType, fp] = readVarint(bytes, fp);
+        } else if (ff === 4 && fw === 2) {
+          const [gl, gs] = readVarint(bytes, fp);
+          let gp = gs;
+          const ge = Math.min(fe, gs + gl);
+          while (gp < ge) {
+            const [gv, gnp] = readVarint(bytes, gp);
+            geom.push(gv);
+            gp = gnp;
+          }
+          fp = ge;
+        } else {
+          fp = skipField(bytes, fp, fw);
+        }
+      }
+
+      // GeomType.LINESTRING === 2
+      if (geomType !== 2 || geom.length < 4) continue;
+
+      let skip = false;
+      for (let i = 0; i + 1 < tags.length; i += 2) {
+        if (keys[tags[i]] === 'class') {
+          const cls = String(values[tags[i + 1]] || '').toLowerCase();
+          if (SKIP_TRANSPORT_CLASSES.has(cls)) {
+            skip = true;
+            break;
+          }
+        }
+      }
+      if (skip) continue;
+
+      let cx = 0;
+      let cy = 0;
+      let gi = 0;
+      let cur = [];
+      const ext = extent || 4096;
+      while (gi < geom.length) {
+        const cmdInt = geom[gi++];
+        const cmd = cmdInt & 7;
+        const count = cmdInt >>> 3;
+        if (cmd === 1) {
+          if (cur.length >= 2) lines.push(cur);
+          cur = [];
+          for (let k = 0; k < count && gi + 1 < geom.length; k++) {
+            cx += zigzag(geom[gi++]);
+            cy += zigzag(geom[gi++]);
+            cur.push(tilePxToLonLat(tx, ty, z, cx, cy, ext));
+          }
+        } else if (cmd === 2) {
+          for (let k = 0; k < count && gi + 1 < geom.length; k++) {
+            cx += zigzag(geom[gi++]);
+            cy += zigzag(geom[gi++]);
+            cur.push(tilePxToLonLat(tx, ty, z, cx, cy, ext));
+          }
+        } else {
+          break;
+        }
+      }
+      if (cur.length >= 2) lines.push(cur);
+    }
+  }
+
+  return lines;
+}
+
+class MinHeap {
+  constructor() {
+    this.items = [];
+  }
+  get size() {
+    return this.items.length;
+  }
+  push(node, fScore) {
+    const a = this.items;
+    a.push([fScore, node]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (a[p][0] <= a[i][0]) break;
+      const tmp = a[p];
+      a[p] = a[i];
+      a[i] = tmp;
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.items;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length > 0) {
+      a[0] = last;
+      let i = 0;
+      const len = a.length;
+      while (true) {
+        let s = i;
+        const l = (i << 1) + 1;
+        const r = l + 1;
+        if (l < len && a[l][0] < a[s][0]) s = l;
+        if (r < len && a[r][0] < a[s][0]) s = r;
+        if (s === i) break;
+        const tmp = a[i];
+        a[i] = a[s];
+        a[s] = tmp;
+        i = s;
+      }
+    }
+    return top;
+  }
+}
+
+// Builds a spatially stitched road graph from polylines.
+// Subdividing segments at `snapDeg` connects T-junctions and cross-tile boundaries cleanly.
+export function buildRoadGraph(lines, snapDeg = 0.0012) {
+  const nodes = [];
+  const adj = [];
+  const cellToId = new Map();
+
+  const getNode = (lng, lat) => {
+    const gx = Math.round(lng / snapDeg);
+    const gy = Math.round(lat / snapDeg);
+    const key = `${gx},${gy}`;
+    let id = cellToId.get(key);
+    if (id === undefined) {
+      id = nodes.length;
+      cellToId.set(key, id);
+      nodes.push([lng, lat]);
+      adj.push([]);
+    }
+    return id;
+  };
+
+  const addUndirectedEdge = (a, b) => {
+    if (a === b) return;
+    const d = haversineMeters(nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1]);
+    if (d <= 0 || d > 5000) return;
+    const listA = adj[a];
+    for (let i = 0; i < listA.length; i++) {
+      if (listA[i][0] === b) {
+        if (d < listA[i][1]) listA[i][1] = d;
+        return;
+      }
+    }
+    listA.push([b, d]);
+    adj[b].push([a, d]);
+  };
+
+  for (const line of lines) {
+    if (!Array.isArray(line) || line.length < 2) continue;
+    let prev = getNode(line[0][0], line[0][1]);
+    for (let i = 1; i < line.length; i++) {
+      const x0 = line[i - 1][0];
+      const y0 = line[i - 1][1];
+      const x1 = line[i][0];
+      const y1 = line[i][1];
+      const segDeg = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(1, Math.min(40, Math.ceil(segDeg / snapDeg)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const cur = getNode(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        addUndirectedEdge(prev, cur);
+        prev = cur;
+      }
+    }
+  }
+
+  return { nodes, adj };
+}
+
+// Genuine A* search (`f(n) = g(n) + h(n)`) with admissible Haversine heuristic.
+// Multi-seeds nearby start nodes so an isolated driveway stub never blocks routing.
+export function runAStarOnGraph(
+  graph,
+  startLngLat,
+  goalLngLat,
+  { startSeedRadiusM = 450, maxExpansions = 45000 } = {}
+) {
+  const { nodes, adj } = graph || {};
+  if (!nodes?.length) return null;
+
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+  const directM = haversineMeters(sLng, sLat, gLng, gLat);
+
+  const startSeeds = [];
+  let nearestStartId = 0;
+  let nearestStartDist = Infinity;
+  let goalId = 0;
+  let nearestGoalDist = Infinity;
+
+  for (let i = 0; i < nodes.length; i++) {
+    const [nlng, nlat] = nodes[i];
+    const ds = haversineMeters(sLng, sLat, nlng, nlat);
+    if (ds < nearestStartDist) {
+      nearestStartDist = ds;
+      nearestStartId = i;
+    }
+    if (ds <= startSeedRadiusM) {
+      startSeeds.push([i, ds]);
+    }
+    const dg = haversineMeters(gLng, gLat, nlng, nlat);
+    if (dg < nearestGoalDist) {
+      nearestGoalDist = dg;
+      goalId = i;
+    }
+  }
+
+  if (startSeeds.length === 0) {
+    startSeeds.push([nearestStartId, nearestStartDist]);
+  }
+
+  const gScore = new Float64Array(nodes.length).fill(Infinity);
+  const cameFrom = new Int32Array(nodes.length).fill(-1);
+  const closed = new Uint8Array(nodes.length);
+  const open = new MinHeap();
+
+  for (const [sid, ds] of startSeeds) {
+    if (ds < gScore[sid]) {
+      gScore[sid] = ds;
+      const h = haversineMeters(nodes[sid][0], nodes[sid][1], gLng, gLat);
+      open.push(sid, ds + h);
+    }
+  }
+
+  const goalTolM = Math.max(180, nearestGoalDist + 140);
+  let visited = 0;
+  let closestId = startSeeds[0][0];
+  let closestDist = Infinity;
+  let reached = false;
+
+  while (open.size > 0 && visited < maxExpansions) {
+    const [, u] = open.pop();
+    if (closed[u]) continue;
+    closed[u] = 1;
+    visited += 1;
+
+    const hNow = haversineMeters(nodes[u][0], nodes[u][1], gLng, gLat);
+    if (hNow < closestDist) {
+      closestDist = hNow;
+      closestId = u;
+    }
+    if (u === goalId || hNow <= goalTolM) {
+      reached = true;
+      closestId = u;
+      closestDist = hNow;
+      break;
+    }
+
+    const gu = gScore[u];
+    const neighbors = adj[u];
+    for (let i = 0; i < neighbors.length; i++) {
+      const v = neighbors[i][0];
+      if (closed[v]) continue;
+      const tentative = gu + neighbors[i][1];
+      if (tentative < gScore[v]) {
+        gScore[v] = tentative;
+        cameFrom[v] = u;
+        const hv = haversineMeters(nodes[v][0], nodes[v][1], gLng, gLat);
+        open.push(v, tentative + hv);
+      }
+    }
+  }
+
+  const coords = [];
+  for (let cur = closestId; cur !== -1; cur = cameFrom[cur]) {
+    coords.push(nodes[cur]);
+  }
+  coords.reverse();
+
+  if (coords.length < 2) return null;
+
+  // Compute exact road polyline length
+  let roadM = 0;
+  for (let i = 1; i < coords.length; i++) {
+    roadM += haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+  }
+  const startGapM = haversineMeters(sLng, sLat, coords[0][0], coords[0][1]);
+  const endGapM = haversineMeters(
+    coords[coords.length - 1][0],
+    coords[coords.length - 1][1],
+    gLng,
+    gLat
+  );
+
+  return {
+    coords,
+    roadM,
+    distanceM: roadM + startGapM + endGapM,
+    directM,
+    startGapM,
+    endGapM,
+    reached,
+    visitedNodes: visited,
+    totalNodes: nodes.length,
+    algorithm: 'A*',
+  };
+}
+
+function buildCorridorTiles(startLngLat, goalLngLat, directM) {
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+
+  // Choose corridor zoom so tile count stays fast (<= 16 tiles)
+  let z = directM <= 14000 ? 12 : directM <= 58000 ? 11 : 10;
+  let snapDeg = z === 12 ? 0.00075 : z === 11 ? 0.00135 : 0.0022;
+
+  const computeGrid = (zoom) => {
+    const n = 1 << zoom;
+    const spanDeg = Math.hypot(gLng - sLng, gLat - sLat);
+    const pad = Math.min(0.08, Math.max(0.025, spanDeg * 0.16));
+    const minLat = Math.max(-85, Math.min(sLat, gLat) - pad);
+    const maxLat = Math.min(85, Math.max(sLat, gLat) + pad);
+    const minLng = Math.min(sLng, gLng) - pad;
+    const maxLng = Math.max(sLng, gLng) + pad;
+
+    const topLeft = lonLatToTile(minLng, maxLat, zoom);
+    const botRight = lonLatToTile(maxLng, minLat, zoom);
+    const tiles = [];
+    for (let y = topLeft.y; y <= botRight.y; y++) {
+      if (y < 0 || y >= n) continue;
+      let x = topLeft.x;
+      for (let guard = 0; guard < 12; guard++) {
+        tiles.push({ x, y, z: zoom });
+        if (x === botRight.x) break;
+        x = (x + 1) % n;
+      }
+    }
+    return tiles;
+  };
+
+  let tiles = computeGrid(z);
+  while (tiles.length > 16 && z > 10) {
+    z -= 1;
+    snapDeg = z === 11 ? 0.00135 : 0.0022;
+    tiles = computeGrid(z);
+  }
+
+  // Always add fine z=12 summit + start tiles when routing on z10/z11 so mountain park
+  // roads (e.g. Summit Road) and local trailheads stitch right up to the peak!
+  if (z < 12) {
+    const seen = new Set(tiles.map((t) => `${t.z}/${t.x}/${t.y}`));
+    for (const [lng, lat] of [goalLngLat, startLngLat]) {
+      const fine = lonLatToTile(lng, lat, 12);
+      const k = `12/${fine.x}/${fine.y}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        tiles.push({ x: fine.x, y: fine.y, z: 12 });
+      }
+    }
+  }
+
+  return { tiles, z, snapDeg };
+}
+
+async function fetchRoadTiles(tpl, tiles, fetchImpl, signal) {
+  let staleTemplate = false;
+  const lines = [];
+  await Promise.all(
+    tiles.map(async ({ x, y, z }) => {
+      const url = tpl
+        .replace('{z}', String(z))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
+      try {
+        const res = await fetchImpl(url, signal ? { signal } : undefined);
+        if (res.status === 404 || res.status === 410) {
+          staleTemplate = true;
+          return;
+        }
+        if (!res.ok) return;
+        const raw = new Uint8Array(await res.arrayBuffer());
+        const bytes = await maybeGunzip(raw);
+        const decoded = decodeRoadsFromMvt(bytes, x, y, z);
+        for (let i = 0; i < decoded.length; i++) lines.push(decoded[i]);
+      } catch {}
+    })
+  );
+  return { lines, staleTemplate };
+}
+
+export async function findClosestRouteAStar(
+  startLngLat,
+  goalLngLat,
+  { fetchImpl = globalThis.fetch, signal = undefined } = {}
+) {
+  if (!Array.isArray(startLngLat) || !Array.isArray(goalLngLat)) return null;
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+  if (![sLng, sLat, gLng, gLat].every(Number.isFinite)) return null;
+  if (typeof fetchImpl !== 'function') return null;
+
+  const directM = haversineMeters(sLng, sLat, gLng, gLat);
+  if (directM < 30) {
+    return {
+      coords: [startLngLat, goalLngLat],
+      roadM: directM,
+      distanceM: directM,
+      directM,
+      startGapM: 0,
+      endGapM: 0,
+      reached: true,
+      visitedNodes: 1,
+      totalNodes: 2,
+      algorithm: 'A*',
+    };
+  }
+
+  let tpl;
+  try {
+    tpl = await getTileTemplate(fetchImpl);
+  } catch {
+    return null;
+  }
+
+  const { tiles, snapDeg } = buildCorridorTiles(startLngLat, goalLngLat, directM);
+  let res = await fetchRoadTiles(tpl, tiles, fetchImpl, signal);
+
+  if (res.staleTemplate && res.lines.length === 0) {
+    try {
+      tpl = await getTileTemplate(fetchImpl, { forceRefresh: true });
+      res = await fetchRoadTiles(tpl, tiles, fetchImpl, signal);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!res.lines.length) return null;
+
+  const graph = buildRoadGraph(res.lines, snapDeg);
+  const route = runAStarOnGraph(graph, startLngLat, goalLngLat);
+  if (!route) return null;
+
+  // Reject degenerate routes that made almost no progress toward the peak
+  if (!route.reached && route.endGapM >= directM * 0.92) {
+    return null;
+  }
+
+  return route;
+}
