@@ -764,7 +764,7 @@
     // After enabling Anonymous Auth, running 008_map_real_device_gate.sql, and deploying
     // `verify-map-device`, paste your free Cloudflare Turnstile Site Key below (or set
     // STRICT_REAL_DEVICE_GATE = true) to enforce private-channel hardware/human gating.
-    const TURNSTILE_SITE_KEY = '';
+    const TURNSTILE_SITE_KEY = '0x4AAAAAAG63Lkdf_hlMa3Wf';
     const STRICT_REAL_DEVICE_GATE = Boolean(TURNSTILE_SITE_KEY);
     const REALTIME_CHANNEL = STRICT_REAL_DEVICE_GATE ? 'bibo-world-map-v2' : 'bibo-world-map-v1';
     const VERIFY_DEVICE_FN_URL = `${SUPABASE_URL}/functions/v1/verify-map-device`;
@@ -1165,6 +1165,7 @@
     let geoWatchId = null;
     let lastGeoBroadcast = 0;
     let channel = null;
+    let channelJoinedVerified = false;
 
     function isPageActive() {
       return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
@@ -1241,9 +1242,7 @@
           const { data: existing } = await supabase.auth.getSession();
           let session = existing?.session || null;
           if (!session) {
-            const captchaToken = TURNSTILE_SITE_KEY ? await getFreshTurnstileToken() : '';
-            const opts = captchaToken ? { options: { captchaToken } } : undefined;
-            const { data, error } = await supabase.auth.signInAnonymously(opts);
+            const { data, error } = await supabase.auth.signInAnonymously();
             if (error || !data?.session) {
               throw new Error(error?.message || 'Could not authenticate device');
             }
@@ -1314,7 +1313,10 @@
           deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
           lastServerHeartbeatAt = Date.now();
           lastServerFix = [lng, lat];
-          if (!channel) connectRealtimeChannel();
+          // Re-join private channel after verification so Realtime RLS grants write/presence perms
+          if (!channel || !channelJoinedVerified) {
+            await reconnectRealtimeChannel();
+          }
           return true;
         } catch (err) {
           deviceVerifiedUntil = 0;
@@ -1718,9 +1720,22 @@
       showToast('Reported & blocked');
     }
 
+    async function reconnectRealtimeChannel() {
+      if (channel) {
+        channelConnected = false;
+        const prev = channel;
+        channel = null;
+        try {
+          await supabase.removeChannel?.(prev);
+        } catch {}
+      }
+      return connectRealtimeChannel();
+    }
+
     // Wire Realtime events (uses private RLS-locked channel when STRICT_REAL_DEVICE_GATE is enabled)
     function connectRealtimeChannel() {
       if (channel) return channel;
+      channelJoinedVerified = isDeviceVerified();
       const chCfg = {
         presence: { key: myId },
         broadcast: { self: false },
