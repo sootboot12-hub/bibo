@@ -59,12 +59,55 @@
     .sq-pin.friend {
       border-color: var(--pine);
     }
+    .sq-pin.focused {
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
     .sq-pin img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
       border-radius: 3px;
+    }
+    /* Dropped Point Focus Pin */
+    .point-pin {
+      position: relative;
+      cursor: pointer;
+    }
+    .point-pin-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: pinDrop 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    }
+    .point-pin-head {
+      width: 30px;
+      height: 30px;
+      background: var(--blaze);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .point-pin-dot {
+      width: 10px;
+      height: 10px;
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+    }
+    .point-pin-stem {
+      width: 4px;
+      height: 11px;
+      background: var(--ink);
+      margin-top: -1px;
+    }
+    @keyframes pinDrop {
+      0% { transform: translateY(-16px) scale(0.82); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
     }
     .pin-label {
       position: absolute;
@@ -320,12 +363,32 @@
       color: var(--muted);
       margin-top: 3px;
     }
+    .msg-loc-card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .msg-loc-title {
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .msg-loc-coords {
+      font-size: 9.5px;
+      color: var(--muted);
+    }
     .chat-form {
       display: flex;
       gap: 6px;
       padding: 8px;
       border-top: 2px solid var(--ink);
       background: #fafafa;
+    }
+    .chat-loc-btn {
+      padding: 6px 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
     .chat-input {
       flex: 1;
@@ -337,13 +400,15 @@
       font-size: 12px;
     }
 
-    /* Player Pin Popover Card */
-    .player-card {
+    /* Player, Point & Share Popover Cards */
+    .player-card,
+    .point-card,
+    .share-card {
       position: fixed;
       left: 50%;
       bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
       transform: translateX(-50%);
-      width: min(310px, calc(100vw - 28px));
+      width: min(320px, calc(100vw - 24px));
       z-index: 28;
       background: #fff;
       border: 3px solid var(--ink);
@@ -354,7 +419,62 @@
       flex-direction: column;
       gap: 8px;
     }
-    .player-card.hidden { display: none; }
+    .share-card {
+      z-index: 29;
+    }
+    .player-card.hidden,
+    .point-card.hidden,
+    .share-card.hidden { display: none; }
+    .focus-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: var(--gold);
+      color: var(--ink);
+      align-self: flex-start;
+    }
+    .focus-tag.point {
+      background: var(--blaze);
+      color: #fff;
+    }
+    .share-hint {
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .share-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      padding-top: 4px;
+      border-top: 1.5px solid #e5e5e5;
+    }
+    .share-friends-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 156px;
+      overflow-y: auto;
+    }
+    .share-friend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      background: #fafafa;
+    }
+    .share-friend-row .row-avatar {
+      width: 28px;
+      height: 28px;
+    }
 
     /* Vertical Movie-Poster Profile Frame Button (change photo) */
     .avatar-dock {
@@ -424,7 +544,7 @@
       text-align: center;
     }
 
-    /* Right-side action dock (Install App + GPS Relocator) */
+    /* Right-side action dock (Install App + Share + GPS Relocator) */
     .action-dock {
       position: fixed;
       right: max(14px, env(safe-area-inset-right));
@@ -434,6 +554,38 @@
       flex-direction: column;
       align-items: flex-end;
       gap: 10px;
+    }
+    .action-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .share-btn {
+      height: 46px;
+      padding: 0 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--blaze);
+      color: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .share-btn.point-mode {
+      background: var(--ink);
+      color: var(--gold);
+    }
+    .share-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
     }
     .gps-btn {
       width: 48px;
@@ -534,6 +686,12 @@
     </div>
     <div id="panel-body" class="panel-body"></div>
     <form id="chat-form" class="chat-form hidden">
+      <button id="chat-send-loc-btn" class="mini-btn gold chat-loc-btn hidden" type="button" title="Send focused location" aria-label="Send focused location">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
+          <circle cx="12" cy="11" r="2.2" />
+        </svg>
+      </button>
       <input id="chat-input" class="chat-input" type="text" maxlength="400" placeholder="Write a message..." autocomplete="off" />
       <button class="mini-btn primary" type="submit">SEND</button>
     </form>
@@ -541,6 +699,12 @@
 
   <!-- Selected Player Popover -->
   <div id="player-card" class="player-card hidden" role="dialog" aria-label="Player actions"></div>
+
+  <!-- Focused Map Point Popover -->
+  <div id="point-card" class="point-card hidden" role="dialog" aria-label="Pinned point actions"></div>
+
+  <!-- Share Location Sheet -->
+  <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
 
   <!-- Bottom-left Movie-Poster Avatar Button -->
   <div class="avatar-dock">
@@ -552,19 +716,31 @@
     <input id="avatar-input" type="file" accept="image/*" hidden />
   </div>
 
-  <!-- Bottom-right Dock: Install App + GPS Relocator -->
+  <!-- Bottom-right Dock: Install App + Share + GPS Relocator -->
   <div class="action-dock">
     <button id="install-app-btn" class="install-app-btn" type="button" aria-label="Install bibo.run app">＋ INSTALL APP</button>
-    <button id="gps-locate-btn" class="gps-btn" type="button" aria-label="Recenter on my GPS location" title="My location">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-        <circle cx="12" cy="12" r="6" />
-        <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-        <line x1="12" y1="2" x2="12" y2="6" />
-        <line x1="12" y1="18" x2="12" y2="22" />
-        <line x1="2" y1="12" x2="6" y2="12" />
-        <line x1="18" y1="12" x2="22" y2="12" />
-      </svg>
-    </button>
+    <div class="action-row">
+      <button id="share-loc-btn" class="share-btn" type="button" aria-label="Share player location with friends" title="Share player location">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.7" y1="10.6" x2="15.3" y2="6.4" />
+          <line x1="8.7" y1="13.4" x2="15.3" y2="17.6" />
+        </svg>
+        <span id="share-btn-label">SHARE</span>
+      </button>
+      <button id="gps-locate-btn" class="gps-btn" type="button" aria-label="Recenter on my GPS location" title="My location">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <line x1="12" y1="2" x2="12" y2="6" />
+          <line x1="12" y1="18" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="6" y2="12" />
+          <line x1="18" y1="12" x2="22" y2="12" />
+        </svg>
+      </button>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -636,8 +812,25 @@
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
     }
 
-    // Embedded iframe bridge (index.html)
-    const isEmbedded = new URLSearchParams(location.search).get('embed') === '1';
+    // Embedded iframe bridge (index.html) & shared location deep-link params
+    const urlParams = new URLSearchParams(location.search);
+    const isEmbedded = urlParams.get('embed') === '1';
+
+    function parseInitialSharedLocation() {
+      const latRaw = urlParams.get('lat');
+      const lngRaw = urlParams.get('lng');
+      if (latRaw === null || lngRaw === null || latRaw === '' || lngRaw === '') return null;
+      const lat = Number(latRaw);
+      const lng = Number(lngRaw);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return null;
+      }
+      const label = (urlParams.get('label') || '').trim().slice(0, 48) || 'Shared Location';
+      const sharedBy = (urlParams.get('by') || '').trim().slice(0, 24) || null;
+      const focusKind = urlParams.get('focus') === 'player' ? 'player' : 'point';
+      return { lng, lat, label, sharedBy, focusKind };
+    }
+    const initialSharedLoc = parseInitialSharedLocation();
 
     // Install App button
     const installAppBtn = document.getElementById('install-app-btn');
@@ -699,9 +892,18 @@
     avatarImg.src = currentAvatarUrl;
 
     let userMarker = null;
+    let userPinEl = null;
     let userPinImg = null;
     let userPinLabel = null;
     let myLngLat = [139.7671, 35.6812];
+    let hasRealGps = false;
+
+    // Focus state: 'self' (your player), 'peer' (another player), or 'point' (dropped/shared map point)
+    let focusState = { type: 'self' };
+    let pointMarker = null;
+    let pointPinLabelEl = null;
+    let shareCardOpen = false;
+    let shareCardCoordsEl = null;
 
     function updateMyUI() {
       nameChip.textContent = myName;
@@ -771,8 +973,8 @@
     const map = new maplibregl.Map({
       container: 'world-map',
       style: 'https://tiles.openfreemap.org/styles/liberty',
-      center: myLngLat,
-      zoom: 14,
+      center: initialSharedLoc ? [initialSharedLoc.lng, initialSharedLoc.lat] : myLngLat,
+      zoom: initialSharedLoc ? 16 : 14,
       pitch: 0,
       bearing: 0,
       attributionControl: true,
@@ -791,6 +993,10 @@
       return m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`;
     }
 
+    function formatCoords(lng, lat) {
+      return `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
+    }
+
     function formatTime(ts) {
       try {
         return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -804,6 +1010,7 @@
       if (!userMarker) {
         const el = document.createElement('div');
         el.className = 'sq-pin user';
+        userPinEl = el;
         userPinLabel = document.createElement('span');
         userPinLabel.className = 'pin-label';
         userPinLabel.textContent = `${myName} (You)`;
@@ -812,10 +1019,16 @@
         userPinImg.alt = 'You';
         el.appendChild(userPinLabel);
         el.appendChild(userPinImg);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          focusSelf({ fly: true, announce: true });
+        });
         userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
       } else {
         userMarker.setLngLat([lng, lat]);
       }
+      syncFocusVisuals();
+      refreshShareCardCoords();
     }
 
     // Live peer registry & markers
@@ -883,6 +1096,8 @@
       const onlineCount = activeIds.size + 1;
       document.getElementById('online-count').textContent = `${onlineCount} ONLINE`;
       document.getElementById('online-dot').classList.toggle('off', !channelConnected);
+      syncFocusVisuals();
+      refreshShareCardCoords();
     }
 
     // Supabase Realtime Multiplayer Channel
@@ -1009,6 +1224,11 @@
       delete social.unreadSpam[peerId];
       if (activeChatPeerId === peerId) activeChatPeerId = null;
       if (selectedPeerId === peerId) closePlayerCard();
+      if (focusState.type === 'peer' && focusState.peerId === peerId) {
+        closeShareCard();
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
       persistSocial();
       syncPeerMarkers();
       updateBadges();
@@ -1036,16 +1256,30 @@
       return Math.min(100, score);
     }
 
-    function sendMessageTo(peerId, rawText) {
+    function sanitizeLocationPayload(loc) {
+      if (!loc || typeof loc !== 'object') return null;
+      const lng = Number(loc.lng);
+      const lat = Number(loc.lat);
+      if (!Number.isFinite(lng) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return null;
+      }
+      const label = String(loc.label || 'Shared Location').trim().slice(0, 60) || 'Shared Location';
+      const kind = loc.kind === 'player' ? 'player' : 'point';
+      const subjectName = typeof loc.subjectName === 'string' ? loc.subjectName.trim().slice(0, 24) : null;
+      return { lng, lat, label, kind, subjectName };
+    }
+
+    function sendMessageTo(peerId, rawText, opts = {}) {
       const text = String(rawText || '').trim().slice(0, 400);
-      if (!text || !peerId || peerId === myId) return;
+      if (!text || !peerId || peerId === myId) return false;
+      const loc = opts.location ? sanitizeLocationPayload(opts.location) : null;
       const now = Date.now();
 
       // Sliding window: max 20 msgs/min
       spamTracker.sentTimestamps = spamTracker.sentTimestamps.filter((t) => now - t < 60000);
       if (spamTracker.sentTimestamps.length >= 20) {
         showToast('Slow down: too many messages per minute');
-        return;
+        return false;
       }
 
       // Stranger cap: max 2 messages until they reply or accept friend request
@@ -1055,25 +1289,29 @@
         const sentToThem = prevMsgs.filter((m) => m.from === myId && now - m.ts < 86400000).length;
         if (!hasReply && sentToThem >= 2) {
           showToast('Wait for reply or friend accept first');
-          return;
+          return false;
         }
       }
 
       // Copy-paste blast guard: same message to 2+ other people in 15 min
+      // (Exempts explicit location shares to accepted friends so users can share a spot with multiple friends)
       const norm = text.toLowerCase();
       spamTracker.sentHashes = spamTracker.sentHashes.filter((h) => now - h.ts < 900000);
-      const dupTargets = new Set(spamTracker.sentHashes.filter((h) => h.hash === norm && h.to !== peerId).map((h) => h.to));
-      if (dupTargets.size >= 2) {
-        showToast('Duplicate spam blast blocked');
-        return;
+      if (!(loc && isFriend(peerId))) {
+        const dupTargets = new Set(spamTracker.sentHashes.filter((h) => h.hash === norm && h.to !== peerId).map((h) => h.to));
+        if (dupTargets.size >= 2) {
+          showToast('Duplicate spam blast blocked');
+          return false;
+        }
+        spamTracker.sentHashes.push({ hash: norm, to: peerId, ts: now });
       }
 
       spamTracker.sentTimestamps.push(now);
-      spamTracker.sentHashes.push({ hash: norm, to: peerId, ts: now });
 
       const msg = { id: genId(), from: myId, to: peerId, text, ts: now };
+      if (loc) msg.location = loc;
       recordMessage(peerId, msg);
-      sendSignal('dm', {
+      const payload = {
         id: msg.id,
         to: peerId,
         from: myId,
@@ -1081,8 +1319,11 @@
         avatarUrl: currentAvatarUrl,
         text,
         ts: msg.ts,
-      });
-      renderPanel();
+      };
+      if (loc) payload.location = loc;
+      sendSignal('dm', payload);
+      if (panelOpen) renderPanel();
+      return true;
     }
 
     async function reportPlayer(targetId, reason = 'spam') {
@@ -1194,6 +1435,7 @@
             ts: Date.now(),
           });
         }
+        const loc = sanitizeLocationPayload(payload.location);
         const msg = {
           id: String(payload.id || genId()),
           from: fromId,
@@ -1201,6 +1443,7 @@
           text,
           ts: Number(payload.ts) || Date.now(),
         };
+        if (loc) msg.location = loc;
         recordMessage(fromId, msg);
 
         const friendMsg = isFriend(fromId) && spamScore < 30;
@@ -1245,18 +1488,537 @@
       setBadge('tab-badge-spam', spamCount);
     }
 
-    // Player popover card
+    // Focus, Point Pin, Player Card & Share Sheet
     const playerCard = document.getElementById('player-card');
-    function closePlayerCard() {
+    const pointCard = document.getElementById('point-card');
+    const shareCard = document.getElementById('share-card');
+    const shareLocBtn = document.getElementById('share-loc-btn');
+
+    function syncFocusVisuals() {
+      if (userPinEl) {
+        userPinEl.classList.toggle('focused', focusState.type === 'self');
+      }
+      for (const [id, entry] of peerMarkers.entries()) {
+        entry.el.classList.toggle('focused', focusState.type === 'peer' && focusState.peerId === id);
+      }
+      if (shareLocBtn) {
+        const isPoint = focusState.type === 'point';
+        shareLocBtn.classList.toggle('point-mode', isPoint);
+        const title = isPoint
+          ? `Share pinned point (${focusState.label || 'Point'})`
+          : focusState.type === 'peer'
+            ? `Share ${getPeerProfile(focusState.peerId).name}'s location`
+            : 'Share your player location';
+        shareLocBtn.title = title;
+        shareLocBtn.setAttribute('aria-label', title);
+      }
+    }
+
+    function detectPointLabel(screenPoint) {
+      try {
+        const box = [
+          [screenPoint.x - 10, screenPoint.y - 10],
+          [screenPoint.x + 10, screenPoint.y + 10],
+        ];
+        const features = map.queryRenderedFeatures(box);
+        let fallback = null;
+        for (const f of features) {
+          const props = f?.properties;
+          if (!props) continue;
+          const raw = props['name:en'] || props.name_en || props.name;
+          if (typeof raw !== 'string') continue;
+          const name = raw.trim().slice(0, 48);
+          if (name.length < 2) continue;
+          const layerId = String(f.layer?.id || '').toLowerCase();
+          if (/country|continent|ocean|state|province/.test(layerId)) continue;
+          if (/poi|park|building|station|transit|shop|food|amenity/.test(layerId)) {
+            return name;
+          }
+          if (!fallback) fallback = name;
+        }
+        if (fallback) return fallback;
+      } catch {}
+      return 'Pinned Point';
+    }
+
+    function getFocusedTarget() {
+      if (focusState.type === 'point' && Number.isFinite(focusState.lng) && Number.isFinite(focusState.lat)) {
+        const label = focusState.label || 'Pinned Point';
+        return {
+          kind: 'point',
+          isSelf: false,
+          lng: focusState.lng,
+          lat: focusState.lat,
+          label,
+          title: label,
+          sharedBy: focusState.sharedBy || null,
+        };
+      }
+      if (focusState.type === 'peer' && focusState.peerId) {
+        const p = getPeerProfile(focusState.peerId);
+        const live = peers.get(focusState.peerId);
+        const lng = live && Number.isFinite(live.lng) ? live.lng : (Number.isFinite(p.lng) ? p.lng : NaN);
+        const lat = live && Number.isFinite(live.lat) ? live.lat : (Number.isFinite(p.lat) ? p.lat : NaN);
+        if (Number.isFinite(lng) && Number.isFinite(lat)) {
+          const name = p.name || 'Player';
+          return {
+            kind: 'player',
+            isSelf: false,
+            peerId: focusState.peerId,
+            subjectName: name,
+            lng,
+            lat,
+            label: `${name}'s location`,
+            title: `${name}'s location`,
+          };
+        }
+      }
+      return {
+        kind: 'player',
+        isSelf: true,
+        subjectName: myName,
+        lng: myLngLat[0],
+        lat: myLngLat[1],
+        label: `${myName}'s location`,
+        title: 'Your location',
+      };
+    }
+
+    function getShareBaseUrl() {
+      if (isEmbedded) {
+        try {
+          if (window.parent && window.parent.location && window.parent.location.origin === location.origin) {
+            return `${window.parent.location.origin}${window.parent.location.pathname}`;
+          }
+        } catch {}
+      }
+      return `${location.origin}${location.pathname}`;
+    }
+
+    function buildShareUrl(target) {
+      const url = new URL(getShareBaseUrl());
+      url.searchParams.set('lat', target.lat.toFixed(5));
+      url.searchParams.set('lng', target.lng.toFixed(5));
+      url.searchParams.set('focus', target.kind);
+      if (target.label) url.searchParams.set('label', target.label.slice(0, 48));
+      if (myName) url.searchParams.set('by', myName.slice(0, 24));
+      return url.toString();
+    }
+
+    function buildShareText(target) {
+      const coords = formatCoords(target.lng, target.lat);
+      if (target.kind === 'player' && target.isSelf) {
+        return `Find me on bibo.run! Here's my location (${coords}):`;
+      }
+      if (target.kind === 'player') {
+        return `${target.subjectName}'s location on bibo.run (${coords}):`;
+      }
+      return `Meet at ${target.label} on bibo.run (${coords}):`;
+    }
+
+    async function copyTextToClipboard(text) {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {}
+      if (isEmbedded) {
+        try {
+          if (window.parent?.navigator?.clipboard?.writeText) {
+            await window.parent.navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch {}
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+
+    async function shareTargetExternally(target) {
+      const url = buildShareUrl(target);
+      const text = buildShareText(target);
+      const title = target.kind === 'point'
+        ? `bibo.run — ${target.label}`
+        : `bibo.run — ${target.title}`;
+      const payload = { title, text, url };
+
+      if (navigator.share) {
+        try {
+          await navigator.share(payload);
+          showToast('Location shared!');
+          return true;
+        } catch (err) {
+          if (err?.name === 'AbortError') return false;
+        }
+      }
+      if (isEmbedded) {
+        try {
+          if (window.parent?.navigator?.share) {
+            await window.parent.navigator.share(payload);
+            showToast('Location shared!');
+            return true;
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') return false;
+        }
+      }
+      const copied = await copyTextToClipboard(url);
+      showToast(copied ? 'Location link copied!' : 'Could not share link');
+      return copied;
+    }
+
+    function sendLocationToFriend(peerId, target = getFocusedTarget()) {
+      if (!peerId || peerId === myId) return false;
+      if (!isFriend(peerId)) {
+        showToast('Add as friend first to share in-app');
+        return false;
+      }
+      const loc = sanitizeLocationPayload({
+        lng: target.lng,
+        lat: target.lat,
+        label: target.label,
+        kind: target.kind,
+        subjectName: target.subjectName || null,
+      });
+      if (!loc) return false;
+      const text = `📍 ${loc.label} (${formatCoords(loc.lng, loc.lat)})`;
+      const ok = sendMessageTo(peerId, text, { location: loc });
+      if (ok) {
+        const f = getPeerProfile(peerId);
+        showToast(`Location sent to ${f.name}!`);
+      }
+      return ok;
+    }
+
+    function closePlayerCard({ resetFocus = true } = {}) {
+      const wasPeer = focusState.type === 'peer';
       selectedPeerId = null;
       playerCard.classList.add('hidden');
       playerCard.replaceChildren();
+      if (resetFocus && wasPeer) {
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
     }
-    map.on('click', closePlayerCard);
+
+    function closePointCard() {
+      pointCard.classList.add('hidden');
+      pointCard.replaceChildren();
+    }
+
+    function clearPointPin({ resetFocus = true } = {}) {
+      if (pointMarker) {
+        pointMarker.remove();
+        pointMarker = null;
+        pointPinLabelEl = null;
+      }
+      closePointCard();
+      if (resetFocus && focusState.type === 'point') {
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
+    }
+
+    function closeShareCard() {
+      shareCardOpen = false;
+      shareCardCoordsEl = null;
+      shareCard.classList.add('hidden');
+      shareCard.replaceChildren();
+    }
+
+    function refreshShareCardCoords() {
+      if (!shareCardOpen || !shareCardCoordsEl) return;
+      const target = getFocusedTarget();
+      const coords = formatCoords(target.lng, target.lat);
+      if (target.kind === 'player' && target.isSelf) {
+        shareCardCoordsEl.textContent = hasRealGps ? coords : `${coords} • Tap GPS for live lock`;
+      } else {
+        const dist = formatDist(haversineM(myLngLat, [target.lng, target.lat]));
+        shareCardCoordsEl.textContent = `${coords} • ${dist}`;
+      }
+    }
+
+    function focusSelf({ fly = false, announce = false } = {}) {
+      clearPointPin({ resetFocus: false });
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      focusState = { type: 'self' };
+      syncFocusVisuals();
+      if (fly) map.flyTo({ center: myLngLat, zoom: Math.max(map.getZoom(), 15.5), speed: 1.5 });
+      if (announce) showToast('Focus: Your location');
+    }
+
+    function openPointCard() {
+      if (focusState.type !== 'point') return;
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      pointCard.replaceChildren();
+
+      const target = getFocusedTarget();
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const meta = document.createElement('div');
+      meta.className = 'row-meta';
+      const tag = document.createElement('span');
+      tag.className = 'focus-tag point';
+      tag.textContent = target.sharedBy ? `SHARED BY ${target.sharedBy.toUpperCase()}` : 'PINNED POINT';
+      const name = document.createElement('div');
+      name.className = 'row-name';
+      name.style.marginTop = '4px';
+      name.textContent = target.label;
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = `${formatCoords(target.lng, target.lat)} • ${formatDist(haversineM(myLngLat, [target.lng, target.lat]))}`;
+      meta.append(tag, name, sub);
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'mini-btn';
+      closeBtn.type = 'button';
+      closeBtn.title = 'Clear point & return to player';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', () => clearPointPin({ resetFocus: true }));
+      head.append(meta, closeBtn);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'mini-btn primary';
+      shareBtn.textContent = 'SHARE POINT';
+      shareBtn.addEventListener('click', () => openShareCard());
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'mini-btn gold';
+      copyBtn.textContent = 'COPY LINK';
+      copyBtn.addEventListener('click', async () => {
+        const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
+        showToast(copied ? 'Point link copied!' : 'Could not copy link');
+      });
+
+      const mapsBtn = document.createElement('button');
+      mapsBtn.type = 'button';
+      mapsBtn.className = 'mini-btn';
+      mapsBtn.textContent = 'MAPS';
+      mapsBtn.addEventListener('click', () => {
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${target.lat.toFixed(6)},${target.lng.toFixed(6)}`)}`;
+        window.open(mapsUrl, '_blank', 'noopener,noreferrer');
+      });
+
+      actions.append(shareBtn, copyBtn, mapsBtn);
+      pointCard.append(head, actions);
+      pointCard.classList.remove('hidden');
+    }
+
+    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false, openCard = true } = {}) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      const cleanLabel = String(label || 'Pinned Point').trim().slice(0, 48) || 'Pinned Point';
+      const cleanBy = sharedBy ? String(sharedBy).trim().slice(0, 24) : null;
+      focusState = { type: 'point', lng, lat, label: cleanLabel, sharedBy: cleanBy };
+
+      if (!pointMarker) {
+        const el = document.createElement('div');
+        el.className = 'point-pin';
+        const inner = document.createElement('div');
+        inner.className = 'point-pin-inner';
+        pointPinLabelEl = document.createElement('span');
+        pointPinLabelEl.className = 'pin-label';
+        const head = document.createElement('div');
+        head.className = 'point-pin-head';
+        const dot = document.createElement('span');
+        dot.className = 'point-pin-dot';
+        head.appendChild(dot);
+        const stem = document.createElement('span');
+        stem.className = 'point-pin-stem';
+        inner.append(pointPinLabelEl, head, stem);
+        el.appendChild(inner);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPointCard();
+        });
+        pointMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+      } else {
+        pointMarker.setLngLat([lng, lat]);
+      }
+      if (pointPinLabelEl) pointPinLabelEl.textContent = cleanLabel;
+      syncFocusVisuals();
+      if (fly) map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 16), speed: 1.5 });
+      if (openCard) openPointCard();
+    }
+
+    function openShareCard() {
+      if (panelOpen) closePanel();
+      playerCard.classList.add('hidden');
+      pointCard.classList.add('hidden');
+      shareCard.replaceChildren();
+      shareCardOpen = true;
+
+      if (focusState.type === 'self' && !hasRealGps) {
+        locateUser({ fly: false, announce: false });
+      }
+
+      const target = getFocusedTarget();
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const meta = document.createElement('div');
+      meta.className = 'row-meta';
+      const tag = document.createElement('span');
+      tag.className = `focus-tag${target.kind === 'point' ? ' point' : ''}`;
+      tag.textContent = target.kind === 'point'
+        ? 'FOCUS: POINT'
+        : target.isSelf
+          ? 'FOCUS: PLAYER (YOU)'
+          : 'FOCUS: PLAYER';
+      const title = document.createElement('div');
+      title.className = 'row-name';
+      title.style.marginTop = '4px';
+      title.textContent = target.title;
+      const coords = document.createElement('div');
+      coords.className = 'row-sub';
+      shareCardCoordsEl = coords;
+      refreshShareCardCoords();
+      meta.append(tag, title, coords);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'mini-btn';
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', closeShareCard);
+      head.append(meta, closeBtn);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'mini-btn primary';
+      shareBtn.textContent = 'SHARE LINK';
+      shareBtn.addEventListener('click', () => shareTargetExternally(getFocusedTarget()));
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'mini-btn gold';
+      copyBtn.textContent = 'COPY LINK';
+      copyBtn.addEventListener('click', async () => {
+        const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
+        showToast(copied ? 'Location link copied!' : 'Could not copy link');
+      });
+      actions.append(shareBtn, copyBtn);
+
+      if (focusState.type !== 'self') {
+        const selfBtn = document.createElement('button');
+        selfBtn.type = 'button';
+        selfBtn.className = 'mini-btn';
+        selfBtn.textContent = 'USE MY LOC';
+        selfBtn.addEventListener('click', () => {
+          focusSelf({ fly: false, announce: false });
+          openShareCard();
+        });
+        actions.appendChild(selfBtn);
+      }
+
+      const hint = document.createElement('div');
+      hint.className = 'share-hint';
+      hint.textContent = target.kind === 'point'
+        ? 'Sharing this pinned map point.'
+        : 'Tip: Tap any spot on the map to share a point instead.';
+
+      shareCard.append(head, actions, hint);
+
+      const friendIds = Object.keys(social.friends).filter((id) => !social.blocked[id]);
+      const secLabel = document.createElement('div');
+      secLabel.className = 'share-section-label';
+      secLabel.textContent = friendIds.length ? `SEND TO BIBO FRIENDS (${friendIds.length})` : 'BIBO FRIENDS';
+      shareCard.appendChild(secLabel);
+
+      if (!friendIds.length) {
+        const empty = document.createElement('div');
+        empty.className = 'share-hint';
+        empty.textContent = 'No Bibo friends yet — use Share Link above to invite friends.';
+        shareCard.appendChild(empty);
+      } else {
+        const list = document.createElement('div');
+        list.className = 'share-friends-list';
+        for (const id of friendIds) {
+          const f = getPeerProfile(id);
+          const live = peers.get(id);
+          const row = document.createElement('div');
+          row.className = 'share-friend-row';
+          const img = document.createElement('img');
+          img.className = 'row-avatar';
+          img.src = f.avatarUrl || DEFAULT_AVATAR;
+          img.alt = f.name;
+          const fm = document.createElement('div');
+          fm.className = 'row-meta';
+          const fn = document.createElement('div');
+          fn.className = 'row-name';
+          fn.textContent = f.name;
+          const fs = document.createElement('div');
+          fs.className = 'row-sub';
+          fs.textContent = live ? '● Online' : 'Offline';
+          fm.append(fn, fs);
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'mini-btn primary';
+          sendBtn.textContent = 'SEND';
+          sendBtn.addEventListener('click', () => {
+            if (sendLocationToFriend(id, getFocusedTarget())) {
+              sendBtn.textContent = 'SENT ✓';
+              sendBtn.disabled = true;
+            }
+          });
+          row.append(img, fm, sendBtn);
+          list.appendChild(row);
+        }
+        shareCard.appendChild(list);
+      }
+
+      shareCard.classList.remove('hidden');
+    }
+
+    if (shareLocBtn) {
+      shareLocBtn.addEventListener('click', () => {
+        if (shareCardOpen) {
+          closeShareCard();
+        } else {
+          openShareCard();
+        }
+      });
+    }
+
+    map.on('click', (e) => {
+      if (shareCardOpen) {
+        closeShareCard();
+        return;
+      }
+      if (selectedPeerId) {
+        closePlayerCard({ resetFocus: true });
+        return;
+      }
+      const label = detectPointLabel(e.point);
+      focusPoint(e.lngLat.lng, e.lngLat.lat, { label, fly: false, openCard: true });
+    });
 
     function openPlayerCard(peerId) {
       const p = getPeerProfile(peerId);
+      clearPointPin({ resetFocus: false });
+      closeShareCard();
       selectedPeerId = peerId;
+      focusState = { type: 'peer', peerId };
+      syncFocusVisuals();
       playerCard.replaceChildren();
 
       const head = document.createElement('div');
@@ -1280,7 +2042,7 @@
       closeBtn.className = 'mini-btn';
       closeBtn.type = 'button';
       closeBtn.textContent = '✕';
-      closeBtn.addEventListener('click', closePlayerCard);
+      closeBtn.addEventListener('click', () => closePlayerCard({ resetFocus: true }));
       head.append(img, meta, closeBtn);
 
       const actions = document.createElement('div');
@@ -1297,13 +2059,15 @@
       if (isFriend(peerId)) {
         actions.append(
           makeBtn('CHAT', 'primary', () => openThread(peerId, 'chat')),
+          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
           makeBtn('REMOVE', 'danger', () => removeFriend(peerId))
         );
       } else if (social.incoming[peerId]) {
         actions.append(
           makeBtn('ACCEPT', 'primary', () => acceptFriend(peerId)),
           makeBtn('DECLINE', '', () => declineRequest(peerId)),
-          makeBtn('SPAM MSG', 'gold', () => openThread(peerId, 'spam'))
+          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
+          makeBtn('SPAM MSG', '', () => openThread(peerId, 'spam'))
         );
       } else {
         if (!social.outgoing[peerId]) {
@@ -1315,6 +2079,7 @@
         }
         actions.append(
           makeBtn('MESSAGE', 'gold', () => openThread(peerId, 'spam')),
+          makeBtn('SHARE LOC', '', () => openShareCard()),
           makeBtn('REPORT', 'danger', () => reportPlayer(peerId, 'spam')),
           makeBtn('BLOCK', '', () => blockPlayer(peerId))
         );
@@ -1330,8 +2095,10 @@
     const panelBody = document.getElementById('panel-body');
     const chatForm = document.getElementById('chat-form');
     const chatInput = document.getElementById('chat-input');
+    const chatSendLocBtn = document.getElementById('chat-send-loc-btn');
 
     function openPanel(tab = activeTab) {
+      closeShareCard();
       activeTab = tab;
       panelOpen = true;
       socialPanel.classList.remove('hidden');
@@ -1342,7 +2109,7 @@
       socialPanel.classList.add('hidden');
     }
     function openThread(peerId, tab) {
-      closePlayerCard();
+      closePlayerCard({ resetFocus: true });
       activeChatPeerId = peerId;
       activeTab = tab;
       if (tab === 'chat') delete social.unreadChat[peerId];
@@ -1379,6 +2146,13 @@
       sendMessageTo(activeChatPeerId, text);
     });
 
+    if (chatSendLocBtn) {
+      chatSendLocBtn.addEventListener('click', () => {
+        if (!activeChatPeerId) return;
+        sendLocationToFriend(activeChatPeerId, getFocusedTarget());
+      });
+    }
+
     function makeEmpty(text) {
       const div = document.createElement('div');
       div.className = 'empty-note';
@@ -1390,6 +2164,16 @@
       const p = getPeerProfile(peerId);
       panelTitle.textContent = isSpam ? `Spam: ${p.name}` : `Chat: ${p.name}`;
       chatForm.classList.remove('hidden');
+      if (chatSendLocBtn) {
+        const showLocBtn = !isSpam && isFriend(peerId);
+        chatSendLocBtn.classList.toggle('hidden', !showLocBtn);
+        if (showLocBtn) {
+          const target = getFocusedTarget();
+          chatSendLocBtn.title = target.kind === 'point'
+            ? `Send pinned point (${target.label})`
+            : `Send ${target.title}`;
+        }
+      }
       chatInput.placeholder = isSpam ? 'Reply (non-friend)...' : `Message ${p.name}...`;
 
       const topActions = document.createElement('div');
@@ -1429,7 +2213,30 @@
         for (const m of msgs) {
           const b = document.createElement('div');
           b.className = `msg-bubble ${m.from === myId ? 'me' : 'them'}`;
-          b.textContent = m.text;
+          const loc = m.location ? sanitizeLocationPayload(m.location) : null;
+          if (loc) {
+            const locCard = document.createElement('div');
+            locCard.className = 'msg-loc-card';
+            const lt = document.createElement('div');
+            lt.className = 'msg-loc-title';
+            lt.textContent = `📍 ${loc.label}`;
+            const lc = document.createElement('div');
+            lc.className = 'msg-loc-coords';
+            lc.textContent = formatCoords(loc.lng, loc.lat);
+            const viewBtn = document.createElement('button');
+            viewBtn.type = 'button';
+            viewBtn.className = 'mini-btn primary';
+            viewBtn.textContent = 'VIEW ON MAP';
+            viewBtn.addEventListener('click', () => {
+              closePanel();
+              const senderName = m.from === myId ? myName : p.name;
+              focusPoint(loc.lng, loc.lat, { label: loc.label, sharedBy: senderName, fly: true, openCard: true });
+            });
+            locCard.append(lt, lc, viewBtn);
+            b.appendChild(locCard);
+          } else {
+            b.textContent = m.text;
+          }
           const t = document.createElement('span');
           t.className = 'msg-time';
           t.textContent = formatTime(m.ts);
@@ -1493,6 +2300,7 @@
               findBtn.textContent = 'LOCATE';
               findBtn.addEventListener('click', () => {
                 map.flyTo({ center: [live.lng, live.lat], zoom: 16, speed: 1.5 });
+                openPlayerCard(id);
                 closePanel();
               });
               actions.appendChild(findBtn);
@@ -1755,6 +2563,7 @@
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           if (gpsBtn) delete gpsBtn.dataset.locating;
+          hasRealGps = true;
           const { longitude: lng, latitude: lat } = pos.coords;
           placeUserPin(lng, lat);
           if (fly) map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.6 });
@@ -1772,17 +2581,30 @@
     }
 
     document.getElementById('gps-locate-btn').addEventListener('click', () => {
+      focusSelf({ fly: false, announce: false });
       showToast('Locating...');
       locateUser({ fly: true, announce: true });
     });
 
     map.once('load', () => {
       updateBadges();
-      locateUser({ fly: true, announce: false });
+      syncFocusVisuals();
+      if (initialSharedLoc) {
+        focusPoint(initialSharedLoc.lng, initialSharedLoc.lat, {
+          label: initialSharedLoc.label,
+          sharedBy: initialSharedLoc.sharedBy,
+          fly: false,
+          openCard: true,
+        });
+        locateUser({ fly: false, announce: false });
+      } else {
+        locateUser({ fly: true, announce: false });
+      }
       if (navigator.geolocation) {
         let lastBroadcast = 0;
         navigator.geolocation.watchPosition(
           (pos) => {
+            hasRealGps = true;
             const { longitude: lng, latitude: lat } = pos.coords;
             placeUserPin(lng, lat);
             const now = Date.now();
