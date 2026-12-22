@@ -1,15 +1,21 @@
-// bibo.run — Zero-dependency Client-Side A* (A-Star) Closest Route Finder
-// Builds a connected road & trail graph directly from OpenFreeMap `transportation`
-// vector tiles along the start->goal corridor and runs A* with an admissible
-// Haversine heuristic to find the shortest real road/path route to the peak.
+// bibo.run — Hybrid Pedestrian Peak Router
+// 1. Races FOSSGIS Valhalla Pedestrian + OSRM Foot in parallel for exact OSM road/trail
+//    topology, walking ETA, and proper bridge/overpass/footpath handling.
+// 2. Automatically falls back to a walking-weighted client-side A* solver over OpenFreeMap
+//    vector tiles if both routing APIs are unavailable or time out.
 
-import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js?v=110';
+import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js?v=115';
 
+const VALHALLA_URL = 'https://valhalla1.openstreetmap.de/route';
+const OSRM_FOOT_BASE = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot';
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const TPL_CACHE_KEY = 'bibo_ofm_tile_tpl_v1';
 const TPL_TTL_MS = 12 * 60 * 60 * 1000;
+const TILE_CACHE_TTL_MS = 5 * 60 * 1000;
+const API_TIMEOUT_MS = 3500;
 
 const SKIP_TRANSPORT_CLASSES = new Set([
+  'motorway',
   'rail',
   'transit',
   'ferry',
@@ -18,9 +24,28 @@ const SKIP_TRANSPORT_CLASSES = new Set([
   'raceway',
 ]);
 
+// Walking-friendly edge weights for client-side A* fallback (lower = preferred)
+const CLASS_WEIGHT = {
+  path: 0.92,
+  footway: 0.92,
+  pedestrian: 0.94,
+  steps: 0.96,
+  track: 0.96,
+  bridleway: 0.98,
+  cycleway: 1.0,
+  living_street: 1.02,
+  minor: 1.05,
+  service: 1.08,
+  tertiary: 1.15,
+  secondary: 1.28,
+  primary: 1.45,
+  trunk: 1.75,
+};
+
 const textDecoder = new TextDecoder('utf-8');
 let memTileTemplate = null;
 let memTileTemplateAt = 0;
+const decodedTileCache = new Map(); // key -> { lines, ts }
 
 function safeStorageGet(key) {
   try {
@@ -41,6 +66,172 @@ function safeStorageRemove(key) {
     if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
   } catch {}
 }
+
+// Decodes Valhalla 6-digit encoded polyline -> [[lng, lat], ...]
+export function decodePolyline6(encoded) {
+  if (typeof encoded !== 'string' || !encoded.length) return [];
+  const coords = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+  const len = encoded.length;
+
+  while (index < len) {
+    let b;
+    let shift = 0;
+    let result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < len);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+
+    shift = 0;
+    result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && index < len);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+
+    coords.push([lng / 1e6, lat / 1e6]);
+  }
+  return coords;
+}
+
+function buildRouteResult(coords, startLngLat, goalLngLat, { durationS = null, algorithm = 'OSRM' } = {}) {
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+  const directM = haversineMeters(sLng, sLat, gLng, gLat);
+
+  let roadM = 0;
+  for (let i = 1; i < coords.length; i++) {
+    roadM += haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+  }
+  if (!Number.isFinite(roadM) || roadM <= 0) return null;
+
+  const startGapM = haversineMeters(sLng, sLat, coords[0][0], coords[0][1]);
+  const endGapM = haversineMeters(
+    coords[coords.length - 1][0],
+    coords[coords.length - 1][1],
+    gLng,
+    gLat
+  );
+
+  // Reject routes that failed to make meaningful progress toward the goal
+  if (endGapM >= directM * 0.92 && directM > 150) return null;
+
+  const totalM = roadM + startGapM + endGapM;
+  const estDurationS =
+    Number.isFinite(durationS) && durationS > 0 ? durationS : Math.round(totalM / 1.25);
+
+  return {
+    coords,
+    roadM,
+    distanceM: totalM,
+    directM,
+    startGapM,
+    endGapM,
+    durationS: estDurationS,
+    reached: endGapM <= 260,
+    algorithm,
+  };
+}
+
+function linkAbortSignals(outerSignal, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onOuterAbort = () => controller.abort();
+  if (outerSignal) {
+    if (outerSignal.aborted) controller.abort();
+    else outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  const cleanup = () => {
+    clearTimeout(timer);
+    if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+  };
+  return { controller, signal: controller.signal, cleanup };
+}
+
+async function fetchValhallaFootRoute(startLngLat, goalLngLat, fetchImpl, signal) {
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+  const payload = {
+    locations: [
+      { lon: sLng, lat: sLat },
+      { lon: gLng, lat: gLat },
+    ],
+    costing: 'pedestrian',
+    costing_options: {
+      pedestrian: {
+        walkway_factor: 0.85,
+        use_hills: 0.75,
+      },
+    },
+    directions_options: { units: 'km' },
+  };
+  const url = `${VALHALLA_URL}?json=${encodeURIComponent(JSON.stringify(payload))}`;
+  const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal });
+  if (!res.ok) throw new Error(`Valhalla ${res.status}`);
+  const data = await res.json();
+  const leg = data?.trip?.legs?.[0];
+  const shape = leg?.shape;
+  const coords = decodePolyline6(shape);
+  const durationS = Number(leg?.summary?.time ?? data?.trip?.summary?.time);
+  const route = buildRouteResult(coords, startLngLat, goalLngLat, {
+    durationS,
+    algorithm: 'Valhalla',
+  });
+  if (!route) throw new Error('Valhalla route unusable');
+  return route;
+}
+
+async function fetchOsrmFootRoute(startLngLat, goalLngLat, fetchImpl, signal) {
+  const [sLng, sLat] = startLngLat;
+  const [gLng, gLat] = goalLngLat;
+  const url = `${OSRM_FOOT_BASE}/${sLng.toFixed(6)},${sLat.toFixed(6)};${gLng.toFixed(6)},${gLat.toFixed(6)}?overview=full&geometries=geojson&steps=false`;
+  const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal });
+  if (!res.ok) throw new Error(`OSRM ${res.status}`);
+  const data = await res.json();
+  const r0 = data?.routes?.[0];
+  const coords = r0?.geometry?.coordinates;
+  const durationS = Number(r0?.duration);
+  const route = buildRouteResult(coords, startLngLat, goalLngLat, {
+    durationS,
+    algorithm: 'OSRM',
+  });
+  if (!route) throw new Error('OSRM route unusable');
+  return route;
+}
+
+async function fetchFastPedestrianApiRoute(startLngLat, goalLngLat, fetchImpl, outerSignal) {
+  const vCtl = linkAbortSignals(outerSignal, API_TIMEOUT_MS);
+  const oCtl = linkAbortSignals(outerSignal, API_TIMEOUT_MS);
+
+  try {
+    const winner = await Promise.any([
+      fetchValhallaFootRoute(startLngLat, goalLngLat, fetchImpl, vCtl.signal).then((r) => {
+        oCtl.controller.abort();
+        return r;
+      }),
+      fetchOsrmFootRoute(startLngLat, goalLngLat, fetchImpl, oCtl.signal).then((r) => {
+        vCtl.controller.abort();
+        return r;
+      }),
+    ]);
+    return winner;
+  } catch {
+    return null;
+  } finally {
+    vCtl.cleanup();
+    oCtl.cleanup();
+  }
+}
+
+// ---------------- MVT Decoder & Walking-Weighted Client-Side A* Fallback ----------------
 
 function readVarint(buf, pos) {
   let val = 0;
@@ -141,7 +332,7 @@ async function getTileTemplate(fetchImpl, { forceRefresh = false } = {}) {
   return tpl;
 }
 
-// Decodes road & trail LineStrings from an OpenFreeMap MVT `transportation` layer
+// Decodes road & trail LineStrings with walking-preference weights from OpenFreeMap MVT
 export function decodeRoadsFromMvt(bytes, tx, ty, z) {
   if (!(bytes instanceof Uint8Array) || bytes.length === 0) return [];
   const lines = [];
@@ -235,17 +426,19 @@ export function decodeRoadsFromMvt(bytes, tx, ty, z) {
         }
       }
 
-      // GeomType.LINESTRING === 2
       if (geomType !== 2 || geom.length < 4) continue;
 
       let skip = false;
+      let weight = 1.05;
       for (let i = 0; i + 1 < tags.length; i += 2) {
-        if (keys[tags[i]] === 'class') {
+        const k = keys[tags[i]];
+        if (k === 'class' || k === 'subclass') {
           const cls = String(values[tags[i + 1]] || '').toLowerCase();
           if (SKIP_TRANSPORT_CLASSES.has(cls)) {
             skip = true;
             break;
           }
+          if (cls in CLASS_WEIGHT) weight = CLASS_WEIGHT[cls];
         }
       }
       if (skip) continue;
@@ -260,7 +453,7 @@ export function decodeRoadsFromMvt(bytes, tx, ty, z) {
         const cmd = cmdInt & 7;
         const count = cmdInt >>> 3;
         if (cmd === 1) {
-          if (cur.length >= 2) lines.push(cur);
+          if (cur.length >= 2) lines.push({ pts: cur, weight });
           cur = [];
           for (let k = 0; k < count && gi + 1 < geom.length; k++) {
             cx += zigzag(geom[gi++]);
@@ -277,7 +470,7 @@ export function decodeRoadsFromMvt(bytes, tx, ty, z) {
           break;
         }
       }
-      if (cur.length >= 2) lines.push(cur);
+      if (cur.length >= 2) lines.push({ pts: cur, weight });
     }
   }
 
@@ -329,9 +522,7 @@ class MinHeap {
   }
 }
 
-// Builds a spatially stitched road graph from polylines.
-// Subdividing segments at `snapDeg` connects T-junctions and cross-tile boundaries cleanly.
-export function buildRoadGraph(lines, snapDeg = 0.0012) {
+export function buildRoadGraph(lines, snapDeg = 0.0003) {
   const nodes = [];
   const adj = [];
   const cellToId = new Map();
@@ -350,35 +541,38 @@ export function buildRoadGraph(lines, snapDeg = 0.0012) {
     return id;
   };
 
-  const addUndirectedEdge = (a, b) => {
+  const addUndirectedEdge = (a, b, weightMul) => {
     if (a === b) return;
     const d = haversineMeters(nodes[a][0], nodes[a][1], nodes[b][0], nodes[b][1]);
     if (d <= 0 || d > 5000) return;
+    const cost = d * weightMul;
     const listA = adj[a];
     for (let i = 0; i < listA.length; i++) {
       if (listA[i][0] === b) {
-        if (d < listA[i][1]) listA[i][1] = d;
+        if (cost < listA[i][1]) listA[i][1] = cost;
         return;
       }
     }
-    listA.push([b, d]);
-    adj[b].push([a, d]);
+    listA.push([b, cost]);
+    adj[b].push([a, cost]);
   };
 
-  for (const line of lines) {
-    if (!Array.isArray(line) || line.length < 2) continue;
-    let prev = getNode(line[0][0], line[0][1]);
-    for (let i = 1; i < line.length; i++) {
-      const x0 = line[i - 1][0];
-      const y0 = line[i - 1][1];
-      const x1 = line[i][0];
-      const y1 = line[i][1];
+  for (const item of lines) {
+    const pts = Array.isArray(item) ? item : item?.pts;
+    const weightMul = Array.isArray(item) ? 1.0 : Number(item?.weight || 1.0);
+    if (!Array.isArray(pts) || pts.length < 2) continue;
+    let prev = getNode(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      const x0 = pts[i - 1][0];
+      const y0 = pts[i - 1][1];
+      const x1 = pts[i][0];
+      const y1 = pts[i][1];
       const segDeg = Math.hypot(x1 - x0, y1 - y0);
-      const steps = Math.max(1, Math.min(40, Math.ceil(segDeg / snapDeg)));
+      const steps = Math.max(1, Math.min(48, Math.ceil(segDeg / snapDeg)));
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         const cur = getNode(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
-        addUndirectedEdge(prev, cur);
+        addUndirectedEdge(prev, cur, weightMul);
         prev = cur;
       }
     }
@@ -387,13 +581,11 @@ export function buildRoadGraph(lines, snapDeg = 0.0012) {
   return { nodes, adj };
 }
 
-// Genuine A* search (`f(n) = g(n) + h(n)`) with admissible Haversine heuristic.
-// Multi-seeds nearby start nodes so an isolated driveway stub never blocks routing.
 export function runAStarOnGraph(
   graph,
   startLngLat,
   goalLngLat,
-  { startSeedRadiusM = 450, maxExpansions = 45000 } = {}
+  { startSeedRadiusM = 350, maxExpansions = 60000 } = {}
 ) {
   const { nodes, adj } = graph || {};
   if (!nodes?.length) return null;
@@ -415,9 +607,7 @@ export function runAStarOnGraph(
       nearestStartDist = ds;
       nearestStartId = i;
     }
-    if (ds <= startSeedRadiusM) {
-      startSeeds.push([i, ds]);
-    }
+    if (ds <= startSeedRadiusM) startSeeds.push([i, ds]);
     const dg = haversineMeters(gLng, gLat, nlng, nlat);
     if (dg < nearestGoalDist) {
       nearestGoalDist = dg;
@@ -425,9 +615,7 @@ export function runAStarOnGraph(
     }
   }
 
-  if (startSeeds.length === 0) {
-    startSeeds.push([nearestStartId, nearestStartDist]);
-  }
+  if (startSeeds.length === 0) startSeeds.push([nearestStartId, nearestStartDist]);
 
   const gScore = new Float64Array(nodes.length).fill(Infinity);
   const cameFrom = new Int32Array(nodes.length).fill(-1);
@@ -437,12 +625,12 @@ export function runAStarOnGraph(
   for (const [sid, ds] of startSeeds) {
     if (ds < gScore[sid]) {
       gScore[sid] = ds;
-      const h = haversineMeters(nodes[sid][0], nodes[sid][1], gLng, gLat);
+      const h = haversineMeters(nodes[sid][0], nodes[sid][1], gLng, gLat) * 0.9;
       open.push(sid, ds + h);
     }
   }
 
-  const goalTolM = Math.max(180, nearestGoalDist + 140);
+  const goalTolM = Math.max(120, nearestGoalDist + 90);
   let visited = 0;
   let closestId = startSeeds[0][0];
   let closestDist = Infinity;
@@ -475,7 +663,7 @@ export function runAStarOnGraph(
       if (tentative < gScore[v]) {
         gScore[v] = tentative;
         cameFrom[v] = u;
-        const hv = haversineMeters(nodes[v][0], nodes[v][1], gLng, gLat);
+        const hv = haversineMeters(nodes[v][0], nodes[v][1], gLng, gLat) * 0.9;
         open.push(v, tentative + hv);
       }
     }
@@ -486,33 +674,15 @@ export function runAStarOnGraph(
     coords.push(nodes[cur]);
   }
   coords.reverse();
-
   if (coords.length < 2) return null;
 
-  // Compute exact road polyline length
-  let roadM = 0;
-  for (let i = 1; i < coords.length; i++) {
-    roadM += haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
-  }
-  const startGapM = haversineMeters(sLng, sLat, coords[0][0], coords[0][1]);
-  const endGapM = haversineMeters(
-    coords[coords.length - 1][0],
-    coords[coords.length - 1][1],
-    gLng,
-    gLat
-  );
-
+  const res = buildRouteResult(coords, startLngLat, goalLngLat, { algorithm: 'A*' });
+  if (!res) return null;
   return {
-    coords,
-    roadM,
-    distanceM: roadM + startGapM + endGapM,
-    directM,
-    startGapM,
-    endGapM,
-    reached,
+    ...res,
+    reached: reached || res.reached,
     visitedNodes: visited,
     totalNodes: nodes.length,
-    algorithm: 'A*',
   };
 }
 
@@ -520,14 +690,14 @@ function buildCorridorTiles(startLngLat, goalLngLat, directM) {
   const [sLng, sLat] = startLngLat;
   const [gLng, gLat] = goalLngLat;
 
-  // Choose corridor zoom so tile count stays fast (<= 16 tiles)
-  let z = directM <= 14000 ? 12 : directM <= 58000 ? 11 : 10;
-  let snapDeg = z === 12 ? 0.00075 : z === 11 ? 0.00135 : 0.0022;
+  // Finer snapping (~24-38m instead of 83m) prevents parallel roads & overpasses from fusing
+  let z = directM <= 7000 ? 13 : directM <= 18000 ? 12 : 11;
+  let snapDeg = z === 13 ? 0.00022 : z === 12 ? 0.00038 : 0.00075;
 
   const computeGrid = (zoom) => {
     const n = 1 << zoom;
     const spanDeg = Math.hypot(gLng - sLng, gLat - sLat);
-    const pad = Math.min(0.08, Math.max(0.025, spanDeg * 0.16));
+    const pad = Math.min(0.05, Math.max(0.015, spanDeg * 0.16));
     const minLat = Math.max(-85, Math.min(sLat, gLat) - pad);
     const maxLat = Math.min(85, Math.max(sLat, gLat) + pad);
     const minLng = Math.min(sLng, gLng) - pad;
@@ -549,25 +719,10 @@ function buildCorridorTiles(startLngLat, goalLngLat, directM) {
   };
 
   let tiles = computeGrid(z);
-  while (tiles.length > 16 && z > 10) {
+  while (tiles.length > 16 && z > 11) {
     z -= 1;
-    snapDeg = z === 11 ? 0.00135 : 0.0022;
+    snapDeg = z === 12 ? 0.00038 : 0.00075;
     tiles = computeGrid(z);
-  }
-
-  // Always add fine summit + start detail tiles (z13 for <= 7km local peaks so park trails
-  // connect right up to the hilltop; z12 for longer mountain routes!)
-  const fineZ = directM <= 7000 ? 13 : 12;
-  if (z < fineZ) {
-    const seen = new Set(tiles.map((t) => `${t.z}/${t.x}/${t.y}`));
-    for (const [lng, lat] of [goalLngLat, startLngLat]) {
-      const fine = lonLatToTile(lng, lat, fineZ);
-      const k = `${fineZ}/${fine.x}/${fine.y}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        tiles.push({ x: fine.x, y: fine.y, z: fineZ });
-      }
-    }
   }
 
   return { tiles, z, snapDeg };
@@ -576,8 +731,17 @@ function buildCorridorTiles(startLngLat, goalLngLat, directM) {
 async function fetchRoadTiles(tpl, tiles, fetchImpl, signal) {
   let staleTemplate = false;
   const lines = [];
+  const now = Date.now();
+
   await Promise.all(
     tiles.map(async ({ x, y, z }) => {
+      const cacheKey = `${z}/${x}/${y}`;
+      const cached = decodedTileCache.get(cacheKey);
+      if (cached && now - cached.ts < TILE_CACHE_TTL_MS) {
+        for (let i = 0; i < cached.lines.length; i++) lines.push(cached.lines[i]);
+        return;
+      }
+
       const url = tpl
         .replace('{z}', String(z))
         .replace('{x}', String(x))
@@ -592,6 +756,8 @@ async function fetchRoadTiles(tpl, tiles, fetchImpl, signal) {
         const raw = new Uint8Array(await res.arrayBuffer());
         const bytes = await maybeGunzip(raw);
         const decoded = decodeRoadsFromMvt(bytes, x, y, z);
+        decodedTileCache.set(cacheKey, { lines: decoded, ts: now });
+        if (decodedTileCache.size > 120) decodedTileCache.clear();
         for (let i = 0; i < decoded.length; i++) lines.push(decoded[i]);
       } catch {}
     })
@@ -602,7 +768,7 @@ async function fetchRoadTiles(tpl, tiles, fetchImpl, signal) {
 export async function findClosestRouteAStar(
   startLngLat,
   goalLngLat,
-  { fetchImpl = globalThis.fetch, signal = undefined } = {}
+  { fetchImpl = globalThis.fetch, signal = undefined, skipApi = false } = {}
 ) {
   if (!Array.isArray(startLngLat) || !Array.isArray(goalLngLat)) return null;
   const [sLng, sLat] = startLngLat;
@@ -619,13 +785,19 @@ export async function findClosestRouteAStar(
       directM,
       startGapM: 0,
       endGapM: 0,
+      durationS: Math.max(15, Math.round(directM / 1.25)),
       reached: true,
-      visitedNodes: 1,
-      totalNodes: 2,
-      algorithm: 'A*',
+      algorithm: 'direct',
     };
   }
 
+  // Primary: Race Valhalla Pedestrian + OSRM Foot for exact OSM footpath/trail topology + ETA
+  if (!skipApi) {
+    const apiRoute = await fetchFastPedestrianApiRoute(startLngLat, goalLngLat, fetchImpl, signal);
+    if (apiRoute) return apiRoute;
+  }
+
+  // Fallback: Walking-weighted client-side A* over OpenFreeMap vector tiles
   let tpl;
   try {
     tpl = await getTileTemplate(fetchImpl);
@@ -648,13 +820,5 @@ export async function findClosestRouteAStar(
   if (!res.lines.length) return null;
 
   const graph = buildRoadGraph(res.lines, snapDeg);
-  const route = runAStarOnGraph(graph, startLngLat, goalLngLat);
-  if (!route) return null;
-
-  // Reject degenerate routes that made almost no progress toward the peak
-  if (!route.reached && route.endGapM >= directM * 0.92) {
-    return null;
-  }
-
-  return route;
+  return runAStarOnGraph(graph, startLngLat, goalLngLat);
 }

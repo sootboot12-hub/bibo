@@ -959,7 +959,7 @@
       </button>
     </div>
     <div class="top-right-group">
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.114</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.115</span>
     </div>
   </div>
 
@@ -1006,7 +1006,7 @@
 
   <!-- Main Middle Button: Find Highest Peak in 5 km & A* Closest Route -->
   <div id="find-peak-dock" class="find-peak-dock">
-    <button id="btn-find-peak" class="find-peak-btn" type="button" aria-label="Find highest peak within 5 km and closest A* route">
+    <button id="btn-find-peak" class="find-peak-btn" type="button" aria-label="Find highest peak within 5 km and walking route">
       <span class="find-peak-main">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z" />
@@ -1054,8 +1054,8 @@
       findHighestPeakInArea,
       formatElevationM,
       formatPeakDistance,
-    } from './js/peak-finder.js?v=114';
-    import { findClosestRouteAStar } from './js/astar-router.js?v=114';
+    } from './js/peak-finder.js?v=115';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=115';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -2809,7 +2809,7 @@
       }
 
       if (findPeakBusy) {
-        if (findPeakTitle) findPeakTitle.textContent = shownPeak ? 'A* ROUTING...' : 'FINDING PEAK...';
+        if (findPeakTitle) findPeakTitle.textContent = shownPeak ? 'ROUTING...' : 'FINDING PEAK...';
         if (findPeakSub) {
           findPeakSub.textContent = shownPeak
             ? `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`
@@ -2821,8 +2821,8 @@
       if (!shownPeak) {
         if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
         if (findPeakSub) findPeakSub.textContent = 'HIGHEST IN 5 KM';
-        findPeakBtn.title = 'Find highest peak within 5 km & closest A* route';
-        findPeakBtn.setAttribute('aria-label', 'Find highest peak within 5 km and closest A* route');
+        findPeakBtn.title = 'Find highest peak within 5 km & walking route';
+        findPeakBtn.setAttribute('aria-label', 'Find highest peak within 5 km and walking route');
         return;
       }
 
@@ -2836,11 +2836,17 @@
 
       if (hasRoute) {
         const routeDist = formatPeakDistance(activePeakRoute.distanceM);
+        const etaMin =
+          Number.isFinite(activePeakRoute.durationS) && activePeakRoute.durationS > 0
+            ? Math.max(1, Math.round(activePeakRoute.durationS / 60))
+            : null;
         if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
         if (findPeakSub) {
-          findPeakSub.textContent = distText
-            ? `${distText} · ${routeDist} A*`
-            : `${routeDist} · A* ROUTE`;
+          findPeakSub.textContent = etaMin
+            ? `${routeDist} WALK · ~${etaMin} MIN`
+            : distText
+              ? `${distText} · ${routeDist} WALK`
+              : `${routeDist} WALK`;
         }
       } else if (peakActive) {
         if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
@@ -2854,7 +2860,7 @@
         }
       }
 
-      const aria = `Find peak: ${displayName} (${eleText}${distText ? `, ${distText} away` : ''}) with closest A* route`;
+      const aria = `Find peak: ${displayName} (${eleText}${distText ? `, ${distText} away` : ''}) with walking route`;
       findPeakBtn.title = aria;
       findPeakBtn.setAttribute('aria-label', aria);
     }
@@ -2920,8 +2926,14 @@
         const eleText = formatElevationM(activePeakOverlay.ele);
         const airDistText = formatPeakDistance(haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]));
         const routeDist = formatPeakDistance(activePeakRoute.distanceM);
+        const replayEtaMin =
+          Number.isFinite(activePeakRoute.durationS) && activePeakRoute.durationS > 0
+            ? Math.max(1, Math.round(activePeakRoute.durationS / 60))
+            : null;
         runPeakCameraSequence(refLngLat, activePeakOverlay, activePeakRoute, {
-          toastMsg: `${displayName} (${eleText}) · ${airDistText} away · ${routeDist} A*`,
+          toastMsg: replayEtaMin
+            ? `${displayName} (${eleText}) · ${routeDist} walk (~${replayEtaMin} min)`
+            : `${displayName} (${eleText}) · ${airDistText} away · ${routeDist} walk`,
         });
         return;
       }
@@ -2965,8 +2977,14 @@
         activePeakRoute = route;
         activePeakRouteOrigin = [refLngLat[0], refLngLat[1]];
 
+        const routeEtaMin =
+          Number.isFinite(route?.durationS) && route.durationS > 0
+            ? Math.max(1, Math.round(route.durationS / 60))
+            : null;
         const toastMsg = route?.coords?.length >= 2
-          ? `${displayName} (${eleText}) · ${airDistText} away · ${formatPeakDistance(route.distanceM)} A*`
+          ? routeEtaMin
+            ? `${displayName} (${eleText}) · ${formatPeakDistance(route.distanceM)} walk (~${routeEtaMin} min)`
+            : `${displayName} (${eleText}) · ${airDistText} away · ${formatPeakDistance(route.distanceM)} walk`
           : `${displayName} · ${eleText} (${airDistText} away)`;
 
         findPeakBusy = false;
