@@ -959,7 +959,7 @@
       </button>
     </div>
     <div class="top-right-group">
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.112</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.113</span>
     </div>
   </div>
 
@@ -1049,12 +1049,13 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
     import {
       findHighestPeakInArea,
       formatElevationM,
       formatPeakDistance,
-    } from './js/peak-finder.js?v=112';
-    import { findClosestRouteAStar } from './js/astar-router.js?v=112';
+    } from './js/peak-finder.js?v=113';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=113';
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -1252,7 +1253,7 @@
       if (Math.abs(lat - 35.6812) < 0.000001 && Math.abs(lng - 139.7671) < 0.000001) return false;
       if (Number.isInteger(lat) && Number.isInteger(lng)) return false;
       const acc = Number(accuracy);
-      if (Number.isFinite(acc) && (acc <= 0 || acc > 1000)) return false;
+      if (Number.isFinite(acc) && (acc <= 0 || acc > 5000)) return false;
       return true;
     }
 
@@ -4046,14 +4047,16 @@
             finishLocating();
             applyGpsPosition(pos, { fly, announce, fromWatch: false });
           },
-          () => {
+          (err) => {
             finishLocating();
             if (!hasRealGps) {
               pendingFindPeakAction = false;
               window.__biboLoader?.setStage('gps', 'skip', 'CONNECTING LIVE MAP...');
               if (STRICT_REAL_DEVICE_GATE) window.__biboLoader?.setStage('live', 'skip');
               syncPeerMarkers();
-              if (announce) showToast('Enable GPS to spawn your Bibo');
+              if (announce || err?.code === 1) {
+                showToast(err?.code === 1 ? 'Allow Location access to mark your spot' : 'Enable GPS to mark your spot');
+              }
             }
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
@@ -4102,6 +4105,9 @@
       mapLoaded = true;
       window.__biboLoader?.setStage('map', 'done', 'MAP READY!');
       updateBadges();
+      if (hasRealGps && lastRealGpsLngLat) {
+        placeUserPin(lastRealGpsLngLat[0], lastRealGpsLngLat[1]);
+      }
       syncFocusVisuals();
       if (initialSharedLoc) {
         focusPoint(initialSharedLoc.lng, initialSharedLoc.lat, {
@@ -4122,9 +4128,9 @@
   
     // Register slim offline Service Worker after initial render
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
+      const regSw = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+      if (document.readyState === 'complete') regSw();
+      else window.addEventListener('load', regSw);
     }
   </script>
 </body>
