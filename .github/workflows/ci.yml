@@ -15,30 +15,28 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Verify JS syntax and manifest
+      - name: Verify JS syntax, WASM binary, and manifest
         run: |
           node --check sw.js
-          node --check js/peak-finder.js
-          node --check js/astar-router.js
+          for f in js/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
           node -e '
             const fs = require("fs");
-            const os = require("os");
-            const path = require("path");
             const vm = require("vm");
-            const { execFileSync } = require("child_process");
             JSON.parse(fs.readFileSync("./manifest.json", "utf8"));
+            const wasm = fs.readFileSync("./wasm/bibo_geo.wasm");
+            if (wasm.length < 1024 || wasm[0] !== 0x00 || wasm[1] !== 0x61 || wasm[2] !== 0x73 || wasm[3] !== 0x6d) {
+              throw new Error("Invalid wasm/bibo_geo.wasm magic header");
+            }
             const html = fs.readFileSync("./index.html", "utf8");
-            const scripts = [...html.matchAll(/<script(\s+type="module")?>([\s\S]*?)<\/script>/g)];
-            if (scripts.length < 2) throw new Error("Expected inline scripts in index.html");
-            scripts.forEach((m, idx) => {
-              if (m[1]) {
-                const tmp = path.join(os.tmpdir(), `bibo_ci_${idx}.mjs`);
-                fs.writeFileSync(tmp, m[2]);
-                try { execFileSync(process.execPath, ["--check", tmp], { stdio: "inherit" }); }
-                finally { fs.unlinkSync(tmp); }
-              } else {
-                new vm.Script(m[2]);
-              }
+            if (!html.includes("./css/app.css") || !html.includes("./js/app.js")) {
+              throw new Error("index.html missing modular CSS/JS references");
+            }
+            const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
+            scripts.forEach((m) => {
+              if (m[1] && m[1].trim()) new vm.Script(m[1]);
             });
-            console.log("All bibo.run syntax & manifest checks passed!");
+            console.log("All bibo.run syntax, WASM, & manifest checks passed!");
           '
