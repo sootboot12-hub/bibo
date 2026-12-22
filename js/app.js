@@ -1,5 +1,6 @@
 // bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker & Multiplayer
 import { createSocialController } from './social.js?v=118';
+import { createLiveUiController } from './live-ui.js?v=119';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -472,10 +473,23 @@ let pointPinLabelEl = null;
 let shareCardOpen = false;
 let shareCardCoordsEl = null;
 
+let currentMapStyle = 'liberty';
+let liveUiCfg = {
+  mapStyle: 'liberty',
+  peakRadiusKm: 5,
+  labels: { findPeak: 'FIND PEAK', findPeakSub: 'HIGHEST IN 5 KM', friends: 'FRIENDS', share: 'SHARE' },
+};
+try {
+  const cachedUi = JSON.parse(localStorage.getItem('bibo_ui_config_v1') || 'null');
+  if (cachedUi?.mapStyle && ['liberty', 'bright', 'positron'].includes(cachedUi.mapStyle)) {
+    currentMapStyle = cachedUi.mapStyle;
+  }
+} catch {}
+
 window.__biboLoader?.setStage('map', 'active', 'LOADING WORLD TILES...');
 const map = new maplibregl.Map({
   container: 'world-map',
-  style: 'https://tiles.openfreemap.org/styles/liberty',
+  style: `https://tiles.openfreemap.org/styles/${currentMapStyle}`,
   center: initialSharedLoc ? [initialSharedLoc.lng, initialSharedLoc.lat] : myLngLat,
   zoom: initialSharedLoc ? 16 : 14,
   pitch: 0,
@@ -1004,8 +1018,8 @@ const pointClearBtn = document.getElementById('btn-point-clear');
 
 const PEAK_ROUTE_SOURCE = 'bibo-peak-route';
 const PEAK_RADIUS_SOURCE = 'bibo-peak-radius';
-const PEAK_RADIUS_KM = 5;
-const PEAK_RADIUS_M = PEAK_RADIUS_KM * 1000;
+let PEAK_RADIUS_KM = 5;
+let PEAK_RADIUS_M = PEAK_RADIUS_KM * 1000;
 
 let areaHighestPeak = null;
 let lastPeakQueryLngLat = null;
@@ -1594,8 +1608,8 @@ function renderFindPeakButton() {
   }
 
   if (!shownPeak) {
-    if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
-    if (findPeakSub) findPeakSub.textContent = 'HIGHEST IN 5 KM';
+    if (findPeakTitle) findPeakTitle.textContent = liveUiCfg.labels?.findPeak || 'FIND PEAK';
+    if (findPeakSub) findPeakSub.textContent = liveUiCfg.labels?.findPeakSub || `HIGHEST IN ${PEAK_RADIUS_KM} KM`;
     return;
   }
 
@@ -1604,7 +1618,7 @@ function renderFindPeakButton() {
   const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
   const distM = refLngLat ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat]) : shownPeak.distM;
   const distText = formatPeakDistance(distM);
-  if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
+  if (findPeakTitle) findPeakTitle.textContent = liveUiCfg.labels?.findPeak || 'FIND PEAK';
   if (findPeakSub) {
     findPeakSub.textContent = distText
       ? `${displayName} · ${eleText} (${distText})`
@@ -2052,7 +2066,7 @@ function syncFocusVisuals() {
   if (shareLocBtn) {
     const isPoint = focusState.type === 'point';
     shareLocBtn.classList.toggle('point-mode', isPoint);
-    if (shareBtnLabel) shareBtnLabel.textContent = isPoint ? 'SHARE PIN' : 'SHARE';
+    if (shareBtnLabel) shareBtnLabel.textContent = isPoint ? 'SHARE PIN' : (liveUiCfg.labels?.share || 'SHARE');
     const title = isPoint
       ? `Share this location (${focusState.label || 'Point'})`
       : focusState.type === 'peer'
@@ -2585,7 +2599,49 @@ window.addEventListener('beforeunload', () => pauseSession({ unload: true }));
 document.addEventListener('freeze', () => pauseSession({ unload: false }));
 document.addEventListener('resume', () => resumeSession({ claim: true }));
 
+// ---------------- Live Realtime UI Config (Supabase bibo_ui_config) ----------------
+
+const liveUi = createLiveUiController({
+  supabaseUrl: SUPABASE_URL,
+  supabaseKey: SUPABASE_KEY,
+  getSupabaseClient,
+  onConfigChange: (next) => {
+    liveUiCfg = next;
+    const prevRadiusKm = PEAK_RADIUS_KM;
+    PEAK_RADIUS_KM = Number(next.peakRadiusKm) || 5;
+    PEAK_RADIUS_M = PEAK_RADIUS_KM * 1000;
+
+    if (next.mapStyle && next.mapStyle !== currentMapStyle) {
+      currentMapStyle = next.mapStyle;
+      if (typeof map.setStyle === 'function') {
+        try {
+          map.setStyle(`https://tiles.openfreemap.org/styles/${currentMapStyle}`);
+          map.once?.('style.load', () => {
+            if (activeWalk) renderActiveWalkOnMap(activeWalk, lastRealGpsLngLat || activeWalk.origin);
+          });
+        } catch {}
+      }
+    }
+
+    if (PEAK_RADIUS_KM !== prevRadiusKm) {
+      if (activeWalk?.kind === 'peak') {
+        renderPeakRadiusOnMap(activeWalk.radiusCenter || lastRealGpsLngLat || activeWalk.origin);
+      }
+      if (hasRealGps && lastRealGpsLngLat) {
+        areaHighestPeak = null;
+        refreshAreaHighestPeak(lastRealGpsLngLat[0], lastRealGpsLngLat[1], { force: true });
+      }
+    }
+
+    renderFindPeakButton();
+    syncFocusVisuals();
+  },
+});
+
 // ---------------- Boot Immediately in Parallel ----------------
+
+liveUi.fetchLatest();
+liveUi.subscribeRealtime();
 
 if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
   if (TURNSTILE_SITE_KEY) loadTurnstileScript().catch(() => {});
