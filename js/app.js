@@ -1,5 +1,5 @@
 // bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker & Multiplayer
-import { createSocialController } from './social.js?v=118';
+import { createSocialController } from './social.js?v=121';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -220,6 +220,69 @@ function showToast(msg, durationMs = 2400) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), durationMs);
 }
 
+// ---------------- Motion Helpers (transitions.dev) ----------------
+
+function getMotionMs(varName, fallback) {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(varName));
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function openAnimatedSurface(el) {
+  if (!el) return;
+  if (el._closeTimer) {
+    clearTimeout(el._closeTimer);
+    el._closeTimer = null;
+  }
+  el.inert = false;
+  el.setAttribute('aria-hidden', 'false');
+  el.classList.remove('is-closing');
+  void el.offsetWidth;
+  el.classList.add('is-open');
+}
+
+function closeAnimatedSurface(el, { durVar = '--modal-close-dur', fallbackMs = 150, clearChildren = false } = {}) {
+  if (!el) return;
+  const wasOpen = el.classList.contains('is-open');
+  el.classList.remove('is-open');
+  el.setAttribute('aria-hidden', 'true');
+  el.inert = true;
+  if (el._closeTimer) clearTimeout(el._closeTimer);
+  if (wasOpen) {
+    el.classList.add('is-closing');
+    const ms = getMotionMs(durVar, fallbackMs);
+    el._closeTimer = setTimeout(() => {
+      el._closeTimer = null;
+      el.classList.remove('is-closing');
+      if (clearChildren && !el.classList.contains('is-open')) el.replaceChildren();
+    }, ms + 20);
+  } else if (clearChildren) {
+    el.classList.remove('is-closing');
+    el.replaceChildren();
+  }
+}
+
+function popBadge(el) {
+  if (!el) return;
+  el.classList.remove('is-popping');
+  void el.offsetWidth;
+  el.classList.add('is-popping');
+}
+
+function setShimmerText(el, text, active) {
+  if (!el) return;
+  el.textContent = text;
+  if (active) {
+    el.dataset.text = text;
+    el.classList.add('t-shimmer');
+  } else {
+    el.classList.remove('t-shimmer');
+    delete el.dataset.text;
+  }
+}
+
+// Enable :active press physics on iOS Safari
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 const urlParams = new URLSearchParams(location.search);
 const isEmbedded = urlParams.get('embed') === '1';
 
@@ -292,12 +355,17 @@ const avatarInput = document.getElementById('avatar-input');
 if (nameChip) nameChip.textContent = myName;
 if (avatarImg) avatarImg.src = currentAvatarUrl;
 
+let lastSummitCount = -1;
 function renderSummitBadge() {
   if (!summitBadge) return;
   const count = Object.keys(summitLog).length;
   summitBadge.textContent = `⛰ ${count}`;
   summitBadge.classList.toggle('hidden', count <= 0);
   summitBadge.title = count === 1 ? '1 summit reached' : `${count} summits reached`;
+  if (lastSummitCount >= 0 && count > lastSummitCount) {
+    popBadge(summitBadge);
+  }
+  lastSummitCount = count;
 }
 renderSummitBadge();
 
@@ -600,8 +668,7 @@ const shareBtnLabel = document.getElementById('share-btn-label');
 function closePlayerCard({ resetFocus = true } = {}) {
   const wasPeer = focusState.type === 'peer';
   socialCtrl.clearSelectedPeerId();
-  playerCard?.classList.add('hidden');
-  playerCard?.replaceChildren();
+  closeAnimatedSurface(playerCard, { durVar: '--modal-close-dur', fallbackMs: 150, clearChildren: true });
   if (resetFocus && wasPeer) {
     focusState = { type: 'self' };
     syncFocusVisuals();
@@ -611,8 +678,7 @@ function closePlayerCard({ resetFocus = true } = {}) {
 function closeShareCard() {
   shareCardOpen = false;
   shareCardCoordsEl = null;
-  shareCard?.classList.add('hidden');
-  shareCard?.replaceChildren();
+  closeAnimatedSurface(shareCard, { durVar: '--modal-close-dur', fallbackMs: 150, clearChildren: true });
 }
 
 const socialCtrl = createSocialController({
@@ -1553,7 +1619,7 @@ function renderFindPeakButton() {
   if (clearPeakRouteBtn) clearPeakRouteBtn.classList.toggle('hidden', !walkActive);
 
   if (peakAnimStage === 'user' || peakAnimStage === 'follow') {
-    if (findPeakTitle) findPeakTitle.textContent = peakAnimStage === 'user' ? 'YOUR SPOT...' : 'FOLLOWING TRAIL...';
+    setShimmerText(findPeakTitle, peakAnimStage === 'user' ? 'YOUR SPOT...' : 'FOLLOWING TRAIL...', true);
     if (findPeakSub && shownPeak) {
       findPeakSub.textContent = `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`;
     }
@@ -1561,7 +1627,7 @@ function renderFindPeakButton() {
   }
 
   if (findPeakBusy) {
-    if (findPeakTitle) findPeakTitle.textContent = 'ROUTING...';
+    setShimmerText(findPeakTitle, 'ROUTING...', true);
     if (findPeakSub) {
       findPeakSub.textContent = activeWalk?.target?.name || shownPeak?.name || 'SCANNING AREA...';
     }
@@ -1578,9 +1644,9 @@ function renderFindPeakButton() {
 
     if (activeWalk.kind === 'peak') {
       const eleText = formatElevationM(t.ele);
-      if (findPeakTitle) findPeakTitle.textContent = eleText ? `${t.name || 'Area Peak'} · ${eleText}` : (t.name || 'Area Peak');
+      setShimmerText(findPeakTitle, eleText ? `${t.name || 'Area Peak'} · ${eleText}` : (t.name || 'Area Peak'), false);
     } else {
-      if (findPeakTitle) findPeakTitle.textContent = `WALK → ${t.name || 'Pin'}`;
+      setShimmerText(findPeakTitle, `WALK → ${t.name || 'Pin'}`, false);
     }
     if (findPeakSub) {
       const label = prog && !prog.offRoute ? 'LEFT' : 'WALK';
@@ -1594,7 +1660,7 @@ function renderFindPeakButton() {
   }
 
   if (!shownPeak) {
-    if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
+    setShimmerText(findPeakTitle, 'FIND PEAK', false);
     if (findPeakSub) findPeakSub.textContent = 'HIGHEST IN 5 KM';
     return;
   }
@@ -1604,7 +1670,7 @@ function renderFindPeakButton() {
   const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
   const distM = refLngLat ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat]) : shownPeak.distM;
   const distText = formatPeakDistance(distM);
-  if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
+  setShimmerText(findPeakTitle, 'FIND PEAK', false);
   if (findPeakSub) {
     findPeakSub.textContent = distText
       ? `${displayName} · ${eleText} (${distText})`
@@ -1941,7 +2007,7 @@ let searchDebounce = null;
 
 function closeSearchPanel() {
   searchOpen = false;
-  searchPanel?.classList.add('hidden');
+  closeAnimatedSurface(searchPanel, { durVar: '--dropdown-close-dur', fallbackMs: 150 });
   openSearchBtn?.classList.remove('active');
 }
 
@@ -1953,7 +2019,7 @@ function toggleSearchPanel() {
   socialCtrl.closePanel();
   closeShareCard();
   searchOpen = true;
-  searchPanel?.classList.remove('hidden');
+  openAnimatedSurface(searchPanel);
   openSearchBtn?.classList.add('active');
   searchInput?.focus();
 }
@@ -1983,6 +2049,7 @@ async function runPlaceSearch(query) {
       searchResultsEl?.appendChild(empty);
       return;
     }
+    let itemIdx = 0;
     for (const r of rows) {
       const lat = Number(r.lat);
       const lng = Number(r.lon);
@@ -1992,6 +2059,7 @@ async function runPlaceSearch(query) {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'search-item';
+      item.style.setProperty('--i', String(Math.min(itemIdx++, 5)));
       const n = document.createElement('div');
       n.className = 'search-item-name';
       n.textContent = primary;
@@ -2035,7 +2103,9 @@ function updatePointActionBar() {
     Number.isFinite(focusState.lng) &&
     Number.isFinite(focusState.lat) &&
     !shareCardOpen;
-  pointActionBar.classList.toggle('hidden', !showBar);
+  pointActionBar.classList.toggle('is-open', showBar);
+  pointActionBar.setAttribute('aria-hidden', String(!showBar));
+  pointActionBar.inert = !showBar;
   if (showBar && pointActionLabel) {
     pointActionLabel.textContent = focusState.label || 'Pinned Point';
   }
@@ -2246,7 +2316,11 @@ function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = f
 function openShareCard() {
   if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
   closeSearchPanel();
-  playerCard?.classList.add('hidden');
+  closePlayerCard({ resetFocus: false });
+  if (shareCard?._closeTimer) {
+    clearTimeout(shareCard._closeTimer);
+    shareCard._closeTimer = null;
+  }
   shareCard?.replaceChildren();
   shareCardOpen = true;
   updatePointActionBar();
@@ -2353,8 +2427,16 @@ function openShareCard() {
     }
     shareCard?.appendChild(list);
   }
-  shareCard?.classList.remove('hidden');
+  openAnimatedSurface(shareCard);
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (searchOpen) closeSearchPanel();
+  else if (shareCardOpen) { closeShareCard(); updatePointActionBar(); }
+  else if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
+  else if (socialCtrl.getSelectedPeerId()) closePlayerCard({ resetFocus: true });
+});
 
 shareLocBtn?.addEventListener('click', () => {
   if (shareCardOpen) { closeShareCard(); updatePointActionBar(); }

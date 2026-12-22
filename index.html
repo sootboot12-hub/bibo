@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=120" rel="stylesheet" />
+  <link href="./css/app.css?v=121" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
@@ -32,7 +32,7 @@
       <span>bibo.run</span>
     </div>
     <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
-    <div id="loader-status" class="loader-label">Loading map…</div>
+    <div id="loader-status" class="loader-label t-shimmer" data-text="Loading map…">Loading map…</div>
   </div>
   <script>
     (function () {
@@ -55,7 +55,7 @@
           if (name === "map" && st === "done") dismiss();
           else if (name === "gps" && st === "done" && fill) fill.style.width = "65%";
         },
-        setStatus: function (t) { if (!done && statusEl && t) statusEl.textContent = t; },
+        setStatus: function (t) { if (!done && statusEl && t) { statusEl.textContent = t; statusEl.setAttribute("data-text", t); } },
         finish: dismiss,
       };
     })();
@@ -80,12 +80,12 @@
     </div>
     <div class="top-right-group">
       <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.120</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.121</span>
     </div>
   </div>
 
   <!-- Compact Place/Peak Search Drawer -->
-  <div id="search-panel" class="search-panel hidden" role="search" aria-label="Search places or peaks">
+  <div id="search-panel" class="search-panel" data-origin="top-left" role="search" aria-label="Search places or peaks" aria-hidden="true" inert>
     <form id="search-form" class="search-form">
       <input id="search-input" class="search-input" type="search" maxlength="80" placeholder="Search peak, trail, or place..." autocomplete="off" />
       <button id="btn-close-search" class="mini-btn" type="button" aria-label="Close search">✕</button>
@@ -94,7 +94,7 @@
   </div>
 
   <!-- Simplified Friends & Chat Drawer -->
-  <aside id="social-panel" class="social-panel hidden" aria-label="Friends and messages">
+  <aside id="social-panel" class="social-panel" data-origin="top-left" aria-label="Friends and messages" aria-hidden="true" inert>
     <div class="panel-header">
       <div class="panel-header-left">
         <button id="btn-panel-back" class="mini-btn hidden" type="button" aria-label="Back to friends">←</button>
@@ -116,7 +116,7 @@
   </aside>
 
   <!-- Floating Point Walk/Peak Action Bar -->
-  <div id="point-action-bar" class="point-action-bar hidden" role="region" aria-label="Pinned point actions">
+  <div id="point-action-bar" class="point-action-bar" role="region" aria-label="Pinned point actions" aria-hidden="true" inert>
     <span id="point-action-label" class="point-action-label">Pinned Point</span>
     <button id="btn-point-walk" class="mini-btn primary" type="button">WALK</button>
     <button id="btn-point-peak" class="mini-btn gold" type="button">PEAK</button>
@@ -124,8 +124,8 @@
   </div>
 
   <!-- Selected Player & Share Sheets -->
-  <div id="player-card" class="player-card hidden" role="dialog" aria-label="Player actions"></div>
-  <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
+  <div id="player-card" class="player-card" role="dialog" aria-label="Player actions" aria-hidden="true" inert></div>
+  <div id="share-card" class="share-card" role="dialog" aria-label="Share location with friends" aria-hidden="true" inert></div>
 
   <!-- Bottom-Left Profile Frame + Inline Rename + Summit Counter -->
   <div class="avatar-dock">
@@ -185,6 +185,6 @@
   <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=120"></script>
+  <script type="module" src="./js/app.js?v=121"></script>
 </body>
 </html>

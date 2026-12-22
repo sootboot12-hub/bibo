@@ -594,11 +594,19 @@ export function createSocialController(ctx) {
   const chatSendLocBtn = document.getElementById('chat-send-loc-btn');
   const openSocialBtn = document.getElementById('btn-open-social');
 
+  const badgeCounts = {};
   function setBadge(id, count) {
     const el = document.getElementById(id);
     if (!el) return;
+    const prev = badgeCounts[id] ?? 0;
     el.textContent = String(count);
     el.classList.toggle('hidden', count <= 0);
+    if (count > 0 && count > prev) {
+      el.classList.remove('is-popping');
+      void el.offsetWidth;
+      el.classList.add('is-popping');
+    }
+    badgeCounts[id] = count;
   }
 
   function updateBadges() {
@@ -608,20 +616,49 @@ export function createSocialController(ctx) {
     setBadge('badge-total', reqCount + chatCount + spamCount);
   }
 
+  function slidePanelBody(direction) {
+    if (!panelBody || !direction) return;
+    panelBody.classList.remove('t-slide-fwd', 't-slide-back');
+    void panelBody.offsetWidth;
+    panelBody.classList.add(direction === 'fwd' ? 't-slide-fwd' : 't-slide-back');
+  }
+
   function openPanel() {
     closeShareCard();
     panelOpen = true;
-    socialPanel.classList.remove('hidden');
+    if (socialPanel._closeTimer) {
+      clearTimeout(socialPanel._closeTimer);
+      socialPanel._closeTimer = null;
+    }
+    socialPanel.inert = false;
+    socialPanel.setAttribute('aria-hidden', 'false');
+    socialPanel.classList.remove('is-closing');
+    void socialPanel.offsetWidth;
+    socialPanel.classList.add('is-open');
     renderPanel();
   }
 
   function closePanel() {
+    const wasOpen = socialPanel.classList.contains('is-open');
     panelOpen = false;
-    socialPanel.classList.add('hidden');
+    socialPanel.classList.remove('is-open');
+    socialPanel.setAttribute('aria-hidden', 'true');
+    socialPanel.inert = true;
     openSocialBtn?.classList.remove('active');
+    if (socialPanel._closeTimer) clearTimeout(socialPanel._closeTimer);
+    if (wasOpen) {
+      socialPanel.classList.add('is-closing');
+      const closeMs =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dropdown-close-dur')) || 150;
+      socialPanel._closeTimer = setTimeout(() => {
+        socialPanel._closeTimer = null;
+        socialPanel.classList.remove('is-closing');
+      }, closeMs + 20);
+    }
   }
 
   function openThread(peerId) {
+    const alreadyOpen = panelOpen;
     closePlayerCard({ resetFocus: true });
     activeChatPeerId = peerId;
     delete social.unreadChat[peerId];
@@ -629,6 +666,7 @@ export function createSocialController(ctx) {
     persistSocial();
     updateBadges();
     openPanel();
+    if (alreadyOpen) slidePanelBody('fwd');
   }
 
   function openPlayerCard(peerId) {
@@ -638,6 +676,10 @@ export function createSocialController(ctx) {
     selectedPeerId = peerId;
     ctx.setFocusPeer(peerId);
     syncFocusVisuals();
+    if (playerCard._closeTimer) {
+      clearTimeout(playerCard._closeTimer);
+      playerCard._closeTimer = null;
+    }
     playerCard.replaceChildren();
 
     const head = document.createElement('div');
@@ -716,7 +758,11 @@ export function createSocialController(ctx) {
     }
 
     playerCard.append(head, actions);
-    playerCard.classList.remove('hidden');
+    playerCard.inert = false;
+    playerCard.setAttribute('aria-hidden', 'false');
+    playerCard.classList.remove('is-closing');
+    void playerCard.offsetWidth;
+    playerCard.classList.add('is-open');
   }
 
   function makeEmpty(text) {
@@ -1090,6 +1136,7 @@ export function createSocialController(ctx) {
   panelBackBtn?.addEventListener('click', () => {
     activeChatPeerId = null;
     renderPanel();
+    slidePanelBody('back');
   });
   document.getElementById('btn-close-panel')?.addEventListener('click', closePanel);
 
