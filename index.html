@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=119" rel="stylesheet" />
+  <link href="./css/app.css?v=120" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
@@ -80,15 +80,8 @@
     </div>
     <div class="top-right-group">
       <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.119</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.120</span>
     </div>
-  </div>
-
-  <!-- Live Announcement Banner (controlled remotely via Supabase) -->
-  <div id="live-banner" class="live-banner hidden" role="status" aria-live="polite" data-tone="gold">
-    <span id="live-banner-text" class="live-banner-text"></span>
-    <a id="live-banner-link" class="live-banner-link hidden" href="#" target="_blank" rel="noopener">OPEN →</a>
-    <button id="live-banner-close" class="live-banner-close" type="button" aria-label="Dismiss banner">✕</button>
   </div>
 
   <!-- Compact Place/Peak Search Drawer -->
@@ -135,7 +128,7 @@
   <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
 
   <!-- Bottom-Left Profile Frame + Inline Rename + Summit Counter -->
-  <div id="avatar-dock" class="avatar-dock">
+  <div class="avatar-dock">
     <div class="name-row">
       <button id="name-chip" class="name-chip" type="button" title="Tap to rename">Player</button>
       <input id="name-edit-input" class="name-edit-input hidden" type="text" maxlength="24" aria-label="Edit display name" />
@@ -192,6 +185,6 @@
   <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=119"></script>
+  <script type="module" src="./js/app.js?v=120"></script>
 </body>
 </html>

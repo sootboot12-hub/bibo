@@ -6,8 +6,6 @@
   --blaze: #ff4d1a;
   --pine: #1f6e43;
   --muted: #5a605a;
-  --ui-radius: 3px;
-  --ui-shadow: 5px;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -245,8 +243,8 @@ html, body {
   background: #fff;
   color: var(--ink);
   border: 2.5px solid var(--ink);
-  border-radius: var(--ui-radius);
-  box-shadow: 0 calc(var(--ui-shadow) * 0.6) 0 var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 var(--ink);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
@@ -291,51 +289,6 @@ html, body {
   line-height: 1;
 }
 .badge.hidden { display: none; }
-
-/* Live Announcement Banner (controlled remotely via Supabase bibo_ui_config) */
-.live-banner {
-  position: fixed;
-  left: 50%;
-  top: calc(max(12px, env(safe-area-inset-top)) + 44px);
-  transform: translateX(-50%);
-  z-index: 24;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(440px, calc(100vw - 24px));
-  padding: 6px 10px;
-  border: 2.5px solid var(--ink);
-  border-radius: var(--ui-radius);
-  box-shadow: 0 3px 0 var(--ink);
-  background: var(--gold);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-}
-.live-banner[data-tone="blaze"] { background: var(--blaze); color: #fff; }
-.live-banner[data-tone="pine"] { background: var(--pine); color: #fff; }
-.live-banner[data-tone="ink"] { background: var(--ink); color: var(--gold); }
-.live-banner-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.live-banner-link {
-  color: inherit;
-  text-decoration: underline;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.live-banner-close {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  padding: 0 2px;
-}
 
 /* Compact Place/Peak Search Bar */
 .search-panel {
@@ -853,8 +806,8 @@ html, body {
   background: var(--gold);
   color: var(--ink);
   border: 3px solid var(--ink);
-  border-radius: var(--ui-radius);
-  box-shadow: 0 var(--ui-shadow) 0 var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 5px 0 var(--ink);
   font-family: var(--font-mono);
   cursor: pointer;
   text-align: center;
@@ -959,8 +912,8 @@ html, body {
   background: var(--blaze);
   color: #fff;
   border: 3px solid var(--ink);
-  border-radius: var(--ui-radius);
-  box-shadow: 0 var(--ui-shadow) 0 var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 5px 0 var(--ink);
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 700;
@@ -990,8 +943,8 @@ html, body {
   background: var(--gold);
   color: var(--ink);
   border: 3px solid var(--ink);
-  border-radius: var(--ui-radius);
-  box-shadow: 0 var(--ui-shadow) 0 var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 5px 0 var(--ink);
   cursor: pointer;
 }
 .gps-btn:active {
