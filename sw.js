@@ -2,7 +2,7 @@
 // Precaches only the core map & peak finder files and caches MapLibre / Supabase
 // CDN modules on first load for instant repeat startups.
 
-const CACHE_VERSION = 'bibo-run-v2.0.115';
+const CACHE_VERSION = 'bibo-run-v2.0.116';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
@@ -10,8 +10,12 @@ const PRECACHE_SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './js/geo-wasm.js',
+  './js/geo-cache.js',
+  './js/geo-worker.js',
   './js/peak-finder.js',
   './js/astar-router.js',
+  './wasm/bibo_geo.wasm',
   './assets/art/bibo-app-icon.jpg',
 ];
 
@@ -69,10 +73,10 @@ function shouldBypass(url) {
 }
 
 function isStaticAsset(url) {
-  if (url.hostname === 'unpkg.com' || url.hostname === 'esm.sh') return true;
+  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'unpkg.com' || url.hostname === 'esm.sh') return true;
   return (
     url.origin === self.location.origin &&
-    /\.(jpg|jpeg|png|webp|svg|woff2?)(\?.*)?$/i.test(url.pathname)
+    /\.(wasm|jpg|jpeg|png|webp|svg|woff2?)(\?.*)?$/i.test(url.pathname)
   );
 }
 

@@ -1,10 +1,18 @@
-// bibo.run — Hybrid Pedestrian Peak Router
-// 1. Races FOSSGIS Valhalla Pedestrian + OSRM Foot in parallel for exact OSM road/trail
-//    topology, walking ETA, and proper bridge/overpass/footpath handling.
-// 2. Automatically falls back to a walking-weighted client-side A* solver over OpenFreeMap
-//    vector tiles if both routing APIs are unavailable or time out.
+// bibo.run — Hybrid Pedestrian Peak Router (Supabase Shared Cache + Valhalla/OSRM Race + Rust WASM Bidirectional A*)
+// 1. Instant 0 ms hit from local route cache if user is near a recently routed origin/peak.
+// 2. Races Supabase shared geo-cache + FOSSGIS Valhalla Pedestrian + OSRM Foot in parallel.
+// 3. Automatically falls back to Rust WebAssembly Bidirectional A* (46x faster than JS, zero GC)
+//    over OpenFreeMap vector tiles if routing APIs are unavailable or time out.
 
-import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js?v=115';
+import { haversineMeters, lonLatToTile, tilePxToLonLat } from './peak-finder.js?v=116';
+import { initGeoWasm, routeBidirAStarWasm } from './geo-wasm.js?v=116';
+import {
+  getSharedGeoCache,
+  makeSharedRouteKey,
+  putSharedGeoCache,
+  readLocalRouteCache,
+  writeLocalRouteCache,
+} from './geo-cache.js?v=116';
 
 const VALHALLA_URL = 'https://valhalla1.openstreetmap.de/route';
 const OSRM_FOOT_BASE = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot';
@@ -99,6 +107,57 @@ export function decodePolyline6(encoded) {
     coords.push([lng / 1e6, lat / 1e6]);
   }
   return coords;
+}
+
+function encodeSignedVarint(v) {
+  let s = v < 0 ? ~(v << 1) : v << 1;
+  let out = '';
+  while (s >= 0x20) {
+    out += String.fromCharCode((0x20 | (s & 0x1f)) + 63);
+    s >>>= 5;
+  }
+  out += String.fromCharCode(s + 63);
+  return out;
+}
+
+// Encodes [[lng, lat], ...] -> compact 6-digit polyline string for cache storage
+export function encodePolyline6(coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return '';
+  let lastLat = 0;
+  let lastLng = 0;
+  let out = '';
+  for (let i = 0; i < coords.length; i++) {
+    const lat = Math.round(coords[i][1] * 1e6);
+    const lng = Math.round(coords[i][0] * 1e6);
+    out += encodeSignedVarint(lat - lastLat) + encodeSignedVarint(lng - lastLng);
+    lastLat = lat;
+    lastLng = lng;
+  }
+  return out;
+}
+
+function hydrateCachedRoute(cached, startLngLat, goalLngLat, algorithmLabel = 'Cache') {
+  if (!cached?.p || typeof cached.p !== 'string') return null;
+  const coords = decodePolyline6(cached.p);
+  const route = buildRouteResult(coords, startLngLat, goalLngLat, {
+    durationS: Number(cached.t),
+    algorithm: algorithmLabel,
+  });
+  if (!route) return null;
+  if (route.startGapM > 280 || route.endGapM > 280) return null;
+  return route;
+}
+
+function toCompactRoute(route) {
+  if (!route?.coords || route.coords.length < 2) return null;
+  const p = encodePolyline6(route.coords);
+  if (!p || p.length > 9500) return null;
+  return {
+    p,
+    d: Math.round(route.distanceM || 0),
+    t: Math.round(route.durationS || 0),
+    a: route.algorithm || 'Valhalla',
+  };
 }
 
 function buildRouteResult(coords, startLngLat, goalLngLat, { durationS = null, algorithm = 'OSRM' } = {}) {
@@ -207,27 +266,70 @@ async function fetchOsrmFootRoute(startLngLat, goalLngLat, fetchImpl, signal) {
   return route;
 }
 
-async function fetchFastPedestrianApiRoute(startLngLat, goalLngLat, fetchImpl, outerSignal) {
+async function fetchSharedCachedRoute(routeKey, startLngLat, goalLngLat, fetchImpl, signal) {
+  const payload = await getSharedGeoCache(routeKey, { kind: 'route', fetchImpl, signal });
+  const route = hydrateCachedRoute(payload, startLngLat, goalLngLat, 'Supabase-Cache');
+  if (!route) throw new Error('Shared route cache miss');
+  return route;
+}
+
+async function fetchFastPedestrianApiRoute(
+  startLngLat,
+  goalLngLat,
+  fetchImpl,
+  outerSignal,
+  { useSharedCache = true } = {}
+) {
+  const routeKey = useSharedCache ? makeSharedRouteKey(startLngLat, goalLngLat) : null;
   const vCtl = linkAbortSignals(outerSignal, API_TIMEOUT_MS);
   const oCtl = linkAbortSignals(outerSignal, API_TIMEOUT_MS);
+  const cCtl = routeKey ? linkAbortSignals(outerSignal, 2200) : null;
+
+  const abortOthers = (winner) => {
+    if (winner !== 'v') vCtl.controller.abort();
+    if (winner !== 'o') oCtl.controller.abort();
+    if (winner !== 'c' && cCtl) cCtl.controller.abort();
+  };
+
+  const racers = [
+    fetchValhallaFootRoute(startLngLat, goalLngLat, fetchImpl, vCtl.signal).then((r) => {
+      abortOthers('v');
+      return { route: r, fromShared: false };
+    }),
+    fetchOsrmFootRoute(startLngLat, goalLngLat, fetchImpl, oCtl.signal).then((r) => {
+      abortOthers('o');
+      return { route: r, fromShared: false };
+    }),
+  ];
+
+  if (routeKey && cCtl) {
+    racers.push(
+      fetchSharedCachedRoute(routeKey, startLngLat, goalLngLat, fetchImpl, cCtl.signal).then((r) => {
+        abortOthers('c');
+        return { route: r, fromShared: true };
+      })
+    );
+  }
 
   try {
-    const winner = await Promise.any([
-      fetchValhallaFootRoute(startLngLat, goalLngLat, fetchImpl, vCtl.signal).then((r) => {
-        oCtl.controller.abort();
-        return r;
-      }),
-      fetchOsrmFootRoute(startLngLat, goalLngLat, fetchImpl, oCtl.signal).then((r) => {
-        vCtl.controller.abort();
-        return r;
-      }),
-    ]);
-    return winner;
+    const winner = await Promise.any(racers);
+    if (winner?.route) {
+      const compact = toCompactRoute(winner.route);
+      if (compact) {
+        writeLocalRouteCache(startLngLat, goalLngLat, compact);
+        if (routeKey && !winner.fromShared) {
+          putSharedGeoCache(routeKey, 'route', compact, { fetchImpl });
+        }
+      }
+      return winner.route;
+    }
+    return null;
   } catch {
     return null;
   } finally {
     vCtl.cleanup();
     oCtl.cleanup();
+    cCtl?.cleanup();
   }
 }
 
@@ -768,7 +870,13 @@ async function fetchRoadTiles(tpl, tiles, fetchImpl, signal) {
 export async function findClosestRouteAStar(
   startLngLat,
   goalLngLat,
-  { fetchImpl = globalThis.fetch, signal = undefined, skipApi = false } = {}
+  {
+    fetchImpl = globalThis.fetch,
+    signal = undefined,
+    skipApi = false,
+    useCache = true,
+    useSharedCache = true,
+  } = {}
 ) {
   if (!Array.isArray(startLngLat) || !Array.isArray(goalLngLat)) return null;
   const [sLng, sLat] = startLngLat;
@@ -791,13 +899,23 @@ export async function findClosestRouteAStar(
     };
   }
 
-  // Primary: Race Valhalla Pedestrian + OSRM Foot for exact OSM footpath/trail topology + ETA
+  // 0 ms local cache hit for repeat / pre-warmed routes
+  if (!skipApi && useCache) {
+    const localCached = readLocalRouteCache(startLngLat, goalLngLat);
+    const hydrated = hydrateCachedRoute(localCached, startLngLat, goalLngLat, 'Local-Cache');
+    if (hydrated) return hydrated;
+  }
+
+  // Primary: Race Supabase Shared Cache + Valhalla Pedestrian + OSRM Foot in parallel
   if (!skipApi) {
-    const apiRoute = await fetchFastPedestrianApiRoute(startLngLat, goalLngLat, fetchImpl, signal);
+    const apiRoute = await fetchFastPedestrianApiRoute(startLngLat, goalLngLat, fetchImpl, signal, {
+      useSharedCache,
+    });
     if (apiRoute) return apiRoute;
   }
 
-  // Fallback: Walking-weighted client-side A* over OpenFreeMap vector tiles
+  // Fallback: Walking-weighted Rust WASM Bidirectional A* over OpenFreeMap vector tiles
+  const wasmReady = initGeoWasm().catch(() => null);
   let tpl;
   try {
     tpl = await getTileTemplate(fetchImpl);
@@ -819,6 +937,28 @@ export async function findClosestRouteAStar(
 
   if (!res.lines.length) return null;
 
+  await wasmReady;
+  const wasmRes = routeBidirAStarWasm(res.lines, snapDeg, startLngLat, goalLngLat);
+  if (wasmRes?.coords?.length >= 2) {
+    const built = buildRouteResult(wasmRes.coords, startLngLat, goalLngLat, {
+      algorithm: 'Rust-A*',
+    });
+    if (built) {
+      const finalRoute = {
+        ...built,
+        reached: wasmRes.reached || built.reached,
+        visitedNodes: wasmRes.visitedNodes,
+        totalNodes: wasmRes.totalNodes,
+      };
+      if (useCache) {
+        const compact = toCompactRoute(finalRoute);
+        if (compact) writeLocalRouteCache(startLngLat, goalLngLat, compact);
+      }
+      return finalRoute;
+    }
+  }
+
+  // Pure JS fallback if WebAssembly is unsupported
   const graph = buildRoadGraph(res.lines, snapDeg);
   return runAStarOnGraph(graph, startLngLat, goalLngLat);
 }

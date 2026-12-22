@@ -18,11 +18,10 @@
   <link rel="apple-touch-icon" href="./assets/art/bibo-app-icon.jpg" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
-  <link rel="preconnect" href="https://unpkg.com" crossorigin />
-  <link rel="preconnect" href="https://esm.sh" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
     :root {
       --paper: #f4eee2;
@@ -959,7 +958,7 @@
       </button>
     </div>
     <div class="top-right-group">
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.115</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.116</span>
     </div>
   </div>
 
@@ -1049,13 +1048,139 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-    import {
-      findHighestPeakInArea,
-      formatElevationM,
-      formatPeakDistance,
-    } from './js/peak-finder.js?v=115';
-    import { findClosestRouteAStar } from './js/astar-router.js?v=115';
+    // Zero blocking top-level module imports: MapLibre & GPS boot on tick 0, while
+    // Supabase Realtime loads lazily over the already-warm jsDelivr HTTP/2 connection
+    // and Peak/Routing run off-thread in a Rust WASM Web Worker.
+    function formatElevationM(ele) {
+      if (!Number.isFinite(ele)) return '';
+      return `${Math.round(ele).toLocaleString('en-US')} m`;
+    }
+    function formatPeakDistance(distM) {
+      if (!Number.isFinite(distM)) return '';
+      return distM < 1000 ? `${Math.round(distM)} m` : `${(distM / 1000).toFixed(1)} km`;
+    }
+
+    let geoWorker = null;
+    let geoWorkerBroken = false;
+    let geoTaskSeq = 0;
+    const geoPending = new Map();
+
+    function getGeoWorker() {
+      if (geoWorkerBroken || typeof Worker === 'undefined') return null;
+      if (geoWorker) return geoWorker;
+      try {
+        geoWorker = new Worker('./js/geo-worker.js?v=116', { type: 'module' });
+        geoWorker.onmessage = (e) => {
+          const { id, ok, result, error } = e.data || {};
+          const entry = geoPending.get(id);
+          if (!entry) return;
+          geoPending.delete(id);
+          if (ok) entry.resolve(result);
+          else entry.reject(new Error(error || 'Geo worker failed'));
+        };
+        geoWorker.onerror = () => {
+          geoWorkerBroken = true;
+          try { geoWorker?.terminate(); } catch {}
+          geoWorker = null;
+          for (const [, entry] of geoPending) entry.reject(new Error('Geo worker crashed'));
+          geoPending.clear();
+        };
+        return geoWorker;
+      } catch {
+        geoWorkerBroken = true;
+        return null;
+      }
+    }
+
+    let peakModPromise = null;
+    let routeModPromise = null;
+    function loadPeakMod() {
+      return (peakModPromise ||= import('./js/peak-finder.js?v=116'));
+    }
+    function loadRouteMod() {
+      return (routeModPromise ||= import('./js/astar-router.js?v=116'));
+    }
+
+    function readFastLocalPeak(lng, lat, radiusKm = 5) {
+      try {
+        const raw = localStorage.getItem('bibo_area_peak_v4');
+        if (!raw) return undefined;
+        const mapObj = JSON.parse(raw);
+        const scale = radiusKm <= 10 ? 100 : 20;
+        const entry = mapObj?.[`${radiusKm}:${Math.round(lat * scale)},${Math.round(lng * scale)}`];
+        if (!entry || Date.now() - Number(entry.ts || 0) > 24 * 60 * 60 * 1000) return undefined;
+        if (!entry.peak) return null;
+        const d = haversineM([lng, lat], [entry.peak.lng, entry.peak.lat]);
+        if (d > radiusKm * 1000) return undefined;
+        return { ...entry.peak, distM: d };
+      } catch {
+        return undefined;
+      }
+    }
+
+    function writeFastLocalPeak(lng, lat, peak, radiusKm = 5) {
+      try {
+        const raw = localStorage.getItem('bibo_area_peak_v4');
+        const mapObj = raw ? JSON.parse(raw) : {};
+        const scale = radiusKm <= 10 ? 100 : 20;
+        const key = `${radiusKm}:${Math.round(lat * scale)},${Math.round(lng * scale)}`;
+        mapObj[key] = {
+          ts: Date.now(),
+          peak: peak
+            ? {
+                name: peak.name || '',
+                ele: peak.ele,
+                lng: peak.lng,
+                lat: peak.lat,
+                peakClass: peak.peakClass || 'peak',
+                source: peak.source || 'hybrid',
+                radiusKm: peak.radiusKm || radiusKm,
+              }
+            : null,
+        };
+        const keys = Object.keys(mapObj);
+        if (keys.length > 12) {
+          keys.sort((a, b) => Number(mapObj[a]?.ts || 0) - Number(mapObj[b]?.ts || 0));
+          for (const k of keys.slice(0, keys.length - 12)) delete mapObj[k];
+        }
+        localStorage.setItem('bibo_area_peak_v4', JSON.stringify(mapObj));
+      } catch {}
+    }
+
+    async function findHighestPeakOffThread(lng, lat, { radiusKm = 5, fallbackRadiusKm = 5 } = {}) {
+      const cached = readFastLocalPeak(lng, lat, radiusKm);
+      if (cached !== undefined) return cached;
+
+      const worker = getGeoWorker();
+      if (worker) {
+        try {
+          const id = ++geoTaskSeq;
+          const peak = await new Promise((resolve, reject) => {
+            geoPending.set(id, { resolve, reject });
+            worker.postMessage({ id, type: 'findPeak', lng, lat, radiusKm, fallbackRadiusKm });
+          });
+          if (peak) writeFastLocalPeak(lng, lat, peak, radiusKm);
+          return peak;
+        } catch {}
+      }
+      const mod = await loadPeakMod();
+      return mod.findHighestPeakInArea(lng, lat, { radiusKm, fallbackRadiusKm });
+    }
+
+    async function findClosestRouteOffThread(startLngLat, goalLngLat) {
+      const worker = getGeoWorker();
+      if (worker) {
+        try {
+          const id = ++geoTaskSeq;
+          return await new Promise((resolve, reject) => {
+            geoPending.set(id, { resolve, reject });
+            worker.postMessage({ id, type: 'findRoute', startLngLat, goalLngLat });
+          });
+        } catch {}
+      }
+      const mod = await loadRouteMod();
+      return mod.findClosestRouteAStar(startLngLat, goalLngLat);
+    }
 
     const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -1488,9 +1613,29 @@
       return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
     }
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-      realtime: { params: { eventsPerSecond: 5 } },
-    });
+    let supabaseClient = null;
+    let supabaseClientPromise = null;
+    function getSupabaseClient() {
+      if (supabaseClient) return Promise.resolve(supabaseClient);
+      if (!supabaseClientPromise) {
+        supabaseClientPromise = (async () => {
+          let mod;
+          try {
+            mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+          } catch {
+            mod = await import('https://esm.sh/@supabase/supabase-js@2');
+          }
+          supabaseClient = mod.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            realtime: { params: { eventsPerSecond: 5 } },
+          });
+          return supabaseClient;
+        })().catch((err) => {
+          supabaseClientPromise = null;
+          throw err;
+        });
+      }
+      return supabaseClientPromise;
+    }
 
     // Cloudflare Turnstile (invisible by default; auto-loaded only when TURNSTILE_SITE_KEY is set)
     let turnstileLoadPromise = null;
@@ -1556,10 +1701,11 @@
       if (authInFlight) return authInFlight;
       authInFlight = (async () => {
         try {
-          const { data: existing } = await supabase.auth.getSession();
+          const sb = await getSupabaseClient();
+          const { data: existing } = await sb.auth.getSession();
           let session = existing?.session || null;
           if (!session) {
-            const { data, error } = await supabase.auth.signInAnonymously();
+            const { data, error } = await sb.auth.signInAnonymously();
             if (error || !data?.session) {
               throw new Error(error?.message || 'Could not authenticate device');
             }
@@ -1575,7 +1721,7 @@
             }
           }
           try {
-            await supabase.realtime.setAuth(authAccessToken);
+            await sb.realtime.setAuth(authAccessToken);
           } catch {}
           return session;
         } finally {
@@ -1798,7 +1944,7 @@
       if (unload) {
         try { tabBus?.postMessage({ type: 'release', tabId }); } catch {}
         try {
-          const rm = channel ? supabase.removeChannel?.(channel) : null;
+          const rm = channel && supabaseClient ? supabaseClient.removeChannel?.(channel) : null;
           if (rm && typeof rm.catch === 'function') rm.catch(() => {});
         } catch {}
       }
@@ -2081,7 +2227,8 @@
     async function reportPlayer(targetId, reason = 'spam') {
       if (!targetId || targetId === myId) return;
       try {
-        await supabase.from('map_reports').insert({
+        const sb = await getSupabaseClient();
+        await sb.from('map_reports').insert({
           reporter_id: myId,
           target_id: targetId,
           reason,
@@ -2097,22 +2244,27 @@
         const prev = channel;
         channel = null;
         try {
-          await supabase.removeChannel?.(prev);
+          if (supabaseClient) await supabaseClient.removeChannel?.(prev);
         } catch {}
       }
       return connectRealtimeChannel();
     }
 
     // Wire Realtime events (uses private RLS-locked channel when STRICT_REAL_DEVICE_GATE is enabled)
-    function connectRealtimeChannel() {
+    let connectChannelPromise = null;
+    async function connectRealtimeChannel() {
       if (channel) return channel;
-      channelJoinedVerified = isDeviceVerified();
-      const chCfg = {
-        presence: { key: myId },
-        broadcast: { self: false },
-      };
-      if (STRICT_REAL_DEVICE_GATE) chCfg.private = true;
-      channel = supabase.channel(REALTIME_CHANNEL, { config: chCfg });
+      if (connectChannelPromise) return connectChannelPromise;
+      connectChannelPromise = (async () => {
+        const sb = await getSupabaseClient();
+        if (channel) return channel;
+        channelJoinedVerified = isDeviceVerified();
+        const chCfg = {
+          presence: { key: myId },
+          broadcast: { self: false },
+        };
+        if (STRICT_REAL_DEVICE_GATE) chCfg.private = true;
+        channel = sb.channel(REALTIME_CHANNEL, { config: chCfg });
       channel
         .on('presence', { event: 'sync' }, () => {
           const state = channel.presenceState();
@@ -2249,7 +2401,11 @@
             }
           }
         });
-      return channel;
+        return channel;
+      })().finally(() => {
+        connectChannelPromise = null;
+      });
+      return connectChannelPromise;
     }
 
     if (!STRICT_REAL_DEVICE_GATE) {
@@ -2865,6 +3021,35 @@
       findPeakBtn.setAttribute('aria-label', aria);
     }
 
+    let prefetchedRouteState = null; // { origin: [lng, lat], peakKey: string, route: object | null, promise: Promise | null }
+    function makePrefetchPeakKey(peak) {
+      return peak ? `${Number(peak.lng).toFixed(4)},${Number(peak.lat).toFixed(4)}` : '';
+    }
+    function prefetchRouteForPeak(originLngLat, peak) {
+      if (!originLngLat || !peak) return;
+      const peakKey = makePrefetchPeakKey(peak);
+      if (
+        prefetchedRouteState &&
+        prefetchedRouteState.peakKey === peakKey &&
+        haversineM(originLngLat, prefetchedRouteState.origin) <= 180 &&
+        (prefetchedRouteState.route || prefetchedRouteState.promise)
+      ) {
+        return;
+      }
+      const origin = [originLngLat[0], originLngLat[1]];
+      const entry = { origin, peakKey, route: null, promise: null };
+      entry.promise = findClosestRouteOffThread(origin, [peak.lng, peak.lat])
+        .then((r) => {
+          entry.route = r || null;
+          return r || null;
+        })
+        .catch(() => null)
+        .finally(() => {
+          entry.promise = null;
+        });
+      prefetchedRouteState = entry;
+    }
+
     async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
       // Keep active peak ring & distance synced with live GPS movement without removing peak or route
@@ -2882,7 +3067,7 @@
       lastPeakQueryLngLat = [lng, lat];
       const seq = ++peakQuerySeq;
       try {
-        const peak = await findHighestPeakInArea(lng, lat, {
+        const peak = await findHighestPeakOffThread(lng, lat, {
           radiusKm: PEAK_RADIUS_KM,
           fallbackRadiusKm: PEAK_RADIUS_KM,
         });
@@ -2891,6 +3076,10 @@
           peak && haversineM([lng, lat], [peak.lng, peak.lat]) <= PEAK_RADIUS_M ? peak : null;
         renderFindPeakButton();
         syncFocusVisuals();
+        // Speculatively pre-warm the walking route off-thread so tapping FIND PEAK is 0 ms instant!
+        if (areaHighestPeak && !activePeakRoute) {
+          prefetchRouteForPeak([lng, lat], areaHighestPeak);
+        }
         if (pendingFindPeakAction) {
           pendingFindPeakAction = false;
           if (areaHighestPeak) activateFindPeakAndRoute();
@@ -2970,8 +3159,23 @@
         activePeakOverlay = peak;
 
         const seq = ++peakRouteSeq;
-        renderFindPeakButton();
-        const route = await findClosestRouteAStar(refLngLat, [peak.lng, peak.lat]);
+        const pKey = makePrefetchPeakKey(peak);
+        const canReusePrefetch =
+          prefetchedRouteState &&
+          prefetchedRouteState.peakKey === pKey &&
+          haversineM(refLngLat, prefetchedRouteState.origin) <= 180;
+
+        let route = null;
+        if (canReusePrefetch && prefetchedRouteState.route) {
+          // 0 ms instant hit from background speculative prefetch!
+          route = prefetchedRouteState.route;
+        } else {
+          renderFindPeakButton();
+          route =
+            canReusePrefetch && prefetchedRouteState.promise
+              ? await prefetchedRouteState.promise
+              : await findClosestRouteOffThread(refLngLat, [peak.lng, peak.lat]);
+        }
         if (seq !== peakRouteSeq) return;
 
         activePeakRoute = route;
