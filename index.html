@@ -298,41 +298,70 @@
       overflow: hidden;
     }
     .social-panel.hidden { display: none; }
-    .panel-tabs {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      border-bottom: 2.5px solid var(--ink);
-      background: #f5f5f5;
-    }
-    .tab-btn {
-      padding: 9px 4px;
-      border: 0;
-      border-right: 1.5px solid #ddd;
-      background: transparent;
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      font-weight: 700;
-      color: var(--ink);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-    }
-    .tab-btn:last-child { border-right: 0; }
-    .tab-btn.active {
-      background: var(--ink);
-      color: var(--gold);
-    }
     .panel-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px;
-      border-bottom: 1.5px solid #e5e5e5;
-      font-size: 11px;
+      gap: 8px;
+      padding: 9px 10px;
+      border-bottom: 2px solid var(--ink);
+      font-size: 12px;
       font-weight: 700;
+      background: var(--paper);
+    }
+    .panel-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .panel-header-left span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .section-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 4px 2px 0;
+    }
+    .row-card.clickable {
+      cursor: pointer;
+    }
+    .row-card.clickable:hover {
+      background: #faf7f0;
+    }
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 4px 2px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .link-btn:hover { color: var(--blaze); }
+    .other-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 7px 8px;
+      border: 1.5px dashed #bbb;
+      border-radius: 3px;
       background: #fafafa;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
     }
     .panel-body {
       flex: 1;
@@ -958,21 +987,18 @@
       </button>
     </div>
     <div class="top-right-group">
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.116</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.117</span>
     </div>
   </div>
 
-  <!-- Social Drawer: Friends / Requests / Chat / Spam (Non-Friends Inbox) -->
+  <!-- Simplified Friends & Chat Drawer -->
   <aside id="social-panel" class="social-panel hidden" aria-label="Friends and messages">
-    <div class="panel-tabs">
-      <button class="tab-btn active" type="button" data-tab="friends">FRIENDS</button>
-      <button class="tab-btn" type="button" data-tab="requests">REQ <span id="tab-badge-req" class="badge hidden">0</span></button>
-      <button class="tab-btn" type="button" data-tab="chat">CHAT <span id="tab-badge-chat" class="badge hidden">0</span></button>
-      <button class="tab-btn" type="button" data-tab="spam">SPAM <span id="tab-badge-spam" class="badge hidden">0</span></button>
-    </div>
     <div class="panel-header">
-      <span id="panel-title">Friends</span>
-      <button id="btn-close-panel" class="mini-btn" type="button">✕</button>
+      <div class="panel-header-left">
+        <button id="btn-panel-back" class="mini-btn hidden" type="button" aria-label="Back to friends">←</button>
+        <span id="panel-title">Friends</span>
+      </div>
+      <button id="btn-close-panel" class="mini-btn" type="button" aria-label="Close">✕</button>
     </div>
     <div id="panel-body" class="panel-body"></div>
     <form id="chat-form" class="chat-form hidden">
@@ -1536,8 +1562,8 @@
     const peers = new Map();       // peerId -> { id, name, avatarUrl, lng, lat, ts }
     const peerMarkers = new Map(); // peerId -> { marker, el, img, label }
     let selectedPeerId = null;
-    let activeTab = 'friends';     // 'friends' | 'requests' | 'chat' | 'spam'
     let activeChatPeerId = null;   // currently open conversation partner
+    let showOtherMsgs = false;     // collapsed non-friend inbox toggle
     let panelOpen = false;
     let channelConnected = false;
 
@@ -2290,7 +2316,7 @@
           }
           persistSocial();
           syncPeerMarkers();
-          if (panelOpen && activeTab === 'friends') renderPanel();
+          if (panelOpen && !activeChatPeerId) renderPanel();
         })
         .on('broadcast', { event: 'friend_request' }, ({ payload }) => {
           if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
@@ -2305,7 +2331,7 @@
           persistSocial();
           updateBadges();
           showToast(`Friend request from ${social.incoming[fromId].name}`);
-          if (panelOpen && activeTab === 'requests') renderPanel();
+          if (panelOpen && !activeChatPeerId) renderPanel();
         })
         .on('broadcast', { event: 'friend_accept' }, ({ payload }) => {
           if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
@@ -2373,15 +2399,14 @@
           recordMessage(fromId, msg);
 
           const friendMsg = isFriend(fromId) && spamScore < 30;
-          const viewingThisThread = panelOpen && activeChatPeerId === fromId && ((friendMsg && activeTab === 'chat') || (!friendMsg && activeTab === 'spam'));
+          const viewingThisThread = panelOpen && activeChatPeerId === fromId;
           if (!viewingThisThread) {
             if (friendMsg) {
               social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + 1;
               showToast(`${payload.name || 'Friend'}: ${text.slice(0, 32)}`);
             } else {
-              // Non-friend message goes straight into the Spam text box!
               social.unreadSpam[fromId] = (social.unreadSpam[fromId] || 0) + 1;
-              showToast(`New spam message from ${payload.name || 'Stranger'}`);
+              showToast(`Message from ${payload.name || 'Walker'}`);
             }
             persistSocial();
           }
@@ -2423,11 +2448,7 @@
       const reqCount = Object.keys(social.incoming).length;
       const chatCount = Object.values(social.unreadChat).reduce((a, b) => a + b, 0);
       const spamCount = Object.values(social.unreadSpam).reduce((a, b) => a + b, 0);
-      const total = reqCount + chatCount + spamCount;
-      setBadge('badge-total', total);
-      setBadge('tab-badge-req', reqCount);
-      setBadge('tab-badge-chat', chatCount);
-      setBadge('tab-badge-spam', spamCount);
+      setBadge('badge-total', reqCount + chatCount + spamCount);
     }
 
     // Focus, Point Pin, Player Card, Main Find Peak Button + A* Route & Share Sheet
@@ -3746,48 +3767,47 @@
 
       if (isFriend(peerId)) {
         actions.append(
-          makeBtn('CHAT', 'primary', () => openThread(peerId, 'chat')),
-          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
-          makeBtn('REMOVE', 'danger', () => removeFriend(peerId))
+          makeBtn('CHAT', 'primary', () => openThread(peerId)),
+          makeBtn('REMOVE', '', () => removeFriend(peerId))
         );
       } else if (social.incoming[peerId]) {
         actions.append(
           makeBtn('ACCEPT', 'primary', () => acceptFriend(peerId)),
-          makeBtn('DECLINE', '', () => declineRequest(peerId)),
-          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
-          makeBtn('SPAM MSG', '', () => openThread(peerId, 'spam'))
+          makeBtn('DECLINE', '', () => declineRequest(peerId))
         );
       } else {
         if (!social.outgoing[peerId]) {
           actions.append(makeBtn('+ ADD FRIEND', 'primary', () => sendFriendRequest(peerId)));
         } else {
-          const sent = makeBtn('REQUEST SENT', '', () => {});
+          const sent = makeBtn('SENT', '', () => {});
           sent.disabled = true;
           actions.append(sent);
         }
-        actions.append(
-          makeBtn('MESSAGE', 'gold', () => openThread(peerId, 'spam')),
-          makeBtn('SHARE LOC', '', () => openShareCard()),
-          makeBtn('REPORT', 'danger', () => reportPlayer(peerId, 'spam')),
-          makeBtn('BLOCK', '', () => blockPlayer(peerId))
-        );
+        actions.append(makeBtn('CHAT', 'gold', () => openThread(peerId)));
+        const blockLink = document.createElement('button');
+        blockLink.type = 'button';
+        blockLink.className = 'link-btn';
+        blockLink.style.marginLeft = 'auto';
+        blockLink.textContent = 'Block';
+        blockLink.addEventListener('click', () => blockPlayer(peerId));
+        actions.append(blockLink);
       }
 
       playerCard.append(head, actions);
       playerCard.classList.remove('hidden');
     }
 
-    // Social Drawer UI
+    // Simplified Friends & Chat Drawer UI (single clean view, no tab clutter)
     const socialPanel = document.getElementById('social-panel');
+    const panelBackBtn = document.getElementById('btn-panel-back');
     const panelTitle = document.getElementById('panel-title');
     const panelBody = document.getElementById('panel-body');
     const chatForm = document.getElementById('chat-form');
     const chatInput = document.getElementById('chat-input');
     const chatSendLocBtn = document.getElementById('chat-send-loc-btn');
 
-    function openPanel(tab = activeTab) {
+    function openPanel() {
       closeShareCard();
-      activeTab = tab;
       panelOpen = true;
       socialPanel.classList.remove('hidden');
       renderPanel();
@@ -3796,15 +3816,14 @@
       panelOpen = false;
       socialPanel.classList.add('hidden');
     }
-    function openThread(peerId, tab) {
+    function openThread(peerId) {
       closePlayerCard({ resetFocus: true });
       activeChatPeerId = peerId;
-      activeTab = tab;
-      if (tab === 'chat') delete social.unreadChat[peerId];
-      if (tab === 'spam') delete social.unreadSpam[peerId];
+      delete social.unreadChat[peerId];
+      delete social.unreadSpam[peerId];
       persistSocial();
       updateBadges();
-      openPanel(tab);
+      openPanel();
     }
 
     const openSocialBtn = document.getElementById('btn-open-social');
@@ -3813,16 +3832,16 @@
         closePanel();
       } else {
         activeChatPeerId = null;
-        openPanel(activeTab);
+        openPanel();
       }
     });
 
-    document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+    if (panelBackBtn) {
+      panelBackBtn.addEventListener('click', () => {
         activeChatPeerId = null;
-        openPanel(btn.dataset.tab);
+        renderPanel();
       });
-    });
+    }
     document.getElementById('btn-close-panel').addEventListener('click', closePanel);
 
     chatForm.addEventListener('submit', (e) => {
@@ -3848,55 +3867,75 @@
       return div;
     }
 
-    function renderThreadView(peerId, isSpam) {
+    function renderThreadView(peerId) {
       const p = getPeerProfile(peerId);
-      panelTitle.textContent = isSpam ? `Spam: ${p.name}` : `Chat: ${p.name}`;
+      const friend = isFriend(peerId);
+      if (panelBackBtn) panelBackBtn.classList.remove('hidden');
+      panelTitle.textContent = p.name;
       chatForm.classList.remove('hidden');
       if (chatSendLocBtn) {
-        const showLocBtn = !isSpam && isFriend(peerId);
-        chatSendLocBtn.classList.toggle('hidden', !showLocBtn);
-        if (showLocBtn) {
+        chatSendLocBtn.classList.toggle('hidden', !friend);
+        if (friend) {
           const target = getFocusedTarget();
           chatSendLocBtn.title = target.kind === 'point'
             ? `Send pinned point (${target.label})`
             : `Send ${target.title}`;
         }
       }
-      chatInput.placeholder = isSpam ? 'Reply (non-friend)...' : `Message ${p.name}...`;
+      chatInput.placeholder = `Message ${p.name}...`;
 
-      const topActions = document.createElement('div');
-      topActions.className = 'row-actions';
-      const backBtn = document.createElement('button');
-      backBtn.type = 'button';
-      backBtn.className = 'mini-btn';
-      backBtn.textContent = '← BACK';
-      backBtn.addEventListener('click', () => {
-        activeChatPeerId = null;
-        renderPanel();
-      });
-      topActions.appendChild(backBtn);
-      if (isSpam && !isFriend(peerId)) {
+      // Quiet contextual action bar (Add/Block for non-friends, subtle Remove for friends)
+      const ctxBar = document.createElement('div');
+      ctxBar.className = 'row-actions';
+      ctxBar.style.alignItems = 'center';
+      if (!friend) {
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
         addBtn.className = 'mini-btn primary';
-        addBtn.textContent = social.incoming[peerId] ? 'ACCEPT FRIEND' : '+ ADD FRIEND';
+        addBtn.textContent = social.incoming[peerId]
+          ? 'ACCEPT FRIEND'
+          : social.outgoing[peerId]
+            ? 'SENT'
+            : '+ ADD FRIEND';
+        addBtn.disabled = Boolean(social.outgoing[peerId] && !social.incoming[peerId]);
         addBtn.addEventListener('click', () => {
           if (social.incoming[peerId]) acceptFriend(peerId);
           else sendFriendRequest(peerId);
         });
-        const blkBtn = document.createElement('button');
-        blkBtn.type = 'button';
-        blkBtn.className = 'mini-btn danger';
-        blkBtn.textContent = 'BLOCK';
-        blkBtn.addEventListener('click', () => blockPlayer(peerId));
-        topActions.append(addBtn, blkBtn);
+        const blkLink = document.createElement('button');
+        blkLink.type = 'button';
+        blkLink.className = 'link-btn';
+        blkLink.style.marginLeft = 'auto';
+        blkLink.textContent = 'Block';
+        blkLink.addEventListener('click', () => {
+          activeChatPeerId = null;
+          blockPlayer(peerId);
+        });
+        ctxBar.append(addBtn, blkLink);
+        panelBody.appendChild(ctxBar);
+      } else {
+        const live = peers.get(peerId);
+        const status = document.createElement('span');
+        status.className = 'row-sub';
+        status.textContent = live ? '● Online' : 'Offline';
+        const rmLink = document.createElement('button');
+        rmLink.type = 'button';
+        rmLink.className = 'link-btn';
+        rmLink.style.marginLeft = 'auto';
+        rmLink.textContent = 'Remove friend';
+        rmLink.addEventListener('click', () => {
+          activeChatPeerId = null;
+          removeFriend(peerId);
+        });
+        ctxBar.append(status, rmLink);
+        panelBody.appendChild(ctxBar);
       }
 
       const list = document.createElement('div');
       list.className = 'chat-list';
       const msgs = social.messages[peerId] || [];
       if (!msgs.length) {
-        list.appendChild(makeEmpty(isSpam ? 'No messages yet. Messages to non-friends go to their Spam box.' : 'Say hello!'));
+        list.appendChild(makeEmpty('Say hello!'));
       } else {
         for (const m of msgs) {
           const b = document.createElement('div');
@@ -3932,141 +3971,44 @@
           list.appendChild(b);
         }
       }
-      panelBody.append(topActions, list);
+      panelBody.appendChild(list);
       panelBody.scrollTop = panelBody.scrollHeight;
     }
 
     function renderPanel() {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
       openSocialBtn.classList.toggle('active', panelOpen);
       panelBody.replaceChildren();
       chatForm.classList.add('hidden');
 
-      if (activeTab === 'friends') {
-        panelTitle.textContent = 'Friends & Nearby';
-        const friendIds = Object.keys(social.friends);
-        const nearbyStrangers = Array.from(peers.values()).filter((p) => !isFriend(p.id) && !social.blocked[p.id]);
-
-        if (!friendIds.length && !nearbyStrangers.length) {
-          panelBody.appendChild(makeEmpty('No friends yet and no other players online right now. Open this map in another tab or phone to see live multiplayer!'));
-          return;
-        }
-        if (friendIds.length) {
-          for (const id of friendIds) {
-            const f = getPeerProfile(id);
-            const live = peers.get(id);
-            const card = document.createElement('div');
-            card.className = 'row-card';
-            const head = document.createElement('div');
-            head.className = 'row-head';
-            const img = document.createElement('img');
-            img.className = 'row-avatar';
-            img.src = f.avatarUrl || DEFAULT_AVATAR;
-            img.alt = f.name;
-            const meta = document.createElement('div');
-            meta.className = 'row-meta';
-            const n = document.createElement('div');
-            n.className = 'row-name';
-            n.textContent = f.name;
-            const s = document.createElement('div');
-            s.className = 'row-sub';
-            s.textContent = live ? '● Online now' : 'Offline';
-            meta.append(n, s);
-            head.append(img, meta);
-            const actions = document.createElement('div');
-            actions.className = 'row-actions';
-            const chatBtn = document.createElement('button');
-            chatBtn.type = 'button';
-            chatBtn.className = 'mini-btn primary';
-            chatBtn.textContent = 'CHAT';
-            chatBtn.addEventListener('click', () => openThread(id, 'chat'));
-            actions.appendChild(chatBtn);
-            if (live && Number.isFinite(live.lng) && Number.isFinite(live.lat)) {
-              const findBtn = document.createElement('button');
-              findBtn.type = 'button';
-              findBtn.className = 'mini-btn gold';
-              findBtn.textContent = 'LOCATE';
-              findBtn.addEventListener('click', () => {
-                map.flyTo({ center: [live.lng, live.lat], zoom: 16, speed: 1.5 });
-                openPlayerCard(id);
-                closePanel();
-              });
-              actions.appendChild(findBtn);
-            }
-            const rmBtn = document.createElement('button');
-            rmBtn.type = 'button';
-            rmBtn.className = 'mini-btn danger';
-            rmBtn.textContent = 'REMOVE';
-            rmBtn.addEventListener('click', () => removeFriend(id));
-            actions.appendChild(rmBtn);
-            card.append(head, actions);
-            panelBody.appendChild(card);
-          }
-        }
-        if (nearbyStrangers.length) {
-          const hdr = document.createElement('div');
-          hdr.className = 'row-sub';
-          hdr.style.fontWeight = '700';
-          hdr.textContent = 'NEARBY';
-          panelBody.appendChild(hdr);
-          for (const p of nearbyStrangers) {
-            const card = document.createElement('div');
-            card.className = 'row-card';
-            const head = document.createElement('div');
-            head.className = 'row-head';
-            const img = document.createElement('img');
-            img.className = 'row-avatar';
-            img.src = p.avatarUrl || DEFAULT_AVATAR;
-            img.alt = p.name;
-            const meta = document.createElement('div');
-            meta.className = 'row-meta';
-            const n = document.createElement('div');
-            n.className = 'row-name';
-            n.textContent = p.name;
-            const s = document.createElement('div');
-            s.className = 'row-sub';
-            s.textContent = Number.isFinite(p.lng) && Number.isFinite(p.lat) ? formatDist(haversineM(myLngLat, [p.lng, p.lat])) : 'Online';
-            meta.append(n, s);
-            head.append(img, meta);
-            const actions = document.createElement('div');
-            actions.className = 'row-actions';
-            const addBtn = document.createElement('button');
-            addBtn.type = 'button';
-            addBtn.className = 'mini-btn primary';
-            addBtn.textContent = social.outgoing[p.id] ? 'SENT' : '+ ADD FRIEND';
-            addBtn.disabled = Boolean(social.outgoing[p.id]);
-            addBtn.addEventListener('click', () => sendFriendRequest(p.id));
-            const msgBtn = document.createElement('button');
-            msgBtn.type = 'button';
-            msgBtn.className = 'mini-btn gold';
-            msgBtn.textContent = 'MESSAGE';
-            msgBtn.addEventListener('click', () => openThread(p.id, 'spam'));
-            const goBtn = document.createElement('button');
-            goBtn.type = 'button';
-            goBtn.className = 'mini-btn';
-            goBtn.textContent = 'VIEW';
-            goBtn.addEventListener('click', () => {
-              if (Number.isFinite(p.lng) && Number.isFinite(p.lat)) map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 1.5 });
-              openPlayerCard(p.id);
-              closePanel();
-            });
-            actions.append(addBtn, msgBtn, goBtn);
-            card.append(head, actions);
-            panelBody.appendChild(card);
-          }
-        }
+      if (activeChatPeerId) {
+        renderThreadView(activeChatPeerId);
         return;
       }
 
-      if (activeTab === 'requests') {
-        panelTitle.textContent = 'Friend Requests';
-        const inc = Object.values(social.incoming);
-        const out = Object.values(social.outgoing);
-        if (!inc.length && !out.length) {
-          panelBody.appendChild(makeEmpty('No pending friend requests. Tap any player pin on the map to send one.'));
-          return;
-        }
-        for (const r of inc) {
+      if (panelBackBtn) panelBackBtn.classList.add('hidden');
+      panelTitle.textContent = 'Friends';
+
+      const incoming = Object.values(social.incoming);
+      const friendIds = Object.keys(social.friends);
+      const nearby = Array.from(peers.values()).filter(
+        (p) => !isFriend(p.id) && !social.blocked[p.id] && !social.incoming[p.id]
+      );
+      const otherMsgIds = Object.keys(social.messages).filter(
+        (id) => !isFriend(id) && !social.blocked[id] && (social.messages[id] || []).length > 0
+      );
+
+      if (!incoming.length && !friendIds.length && !nearby.length && !otherMsgIds.length) {
+        panelBody.appendChild(makeEmpty('No friends or nearby walkers yet. Tap any pin on the map to connect.'));
+        return;
+      }
+
+      // 1. Incoming Friend Requests (only shown when pending)
+      if (incoming.length) {
+        const lbl = document.createElement('div');
+        lbl.className = 'section-label';
+        lbl.textContent = `Requests (${incoming.length})`;
+        panelBody.appendChild(lbl);
+        for (const r of incoming) {
           const card = document.createElement('div');
           card.className = 'row-card';
           const head = document.createElement('div');
@@ -4082,67 +4024,44 @@
           n.textContent = r.name;
           const s = document.createElement('div');
           s.className = 'row-sub';
-          s.textContent = 'Wants to be friends';
+          s.textContent = 'Friend request';
           meta.append(n, s);
-          head.append(img, meta);
-          const actions = document.createElement('div');
-          actions.className = 'row-actions';
           const acc = document.createElement('button');
           acc.type = 'button';
           acc.className = 'mini-btn primary';
-          acc.textContent = 'ACCEPT';
+          acc.textContent = '✓';
+          acc.title = 'Accept';
           acc.addEventListener('click', () => acceptFriend(r.id));
           const dec = document.createElement('button');
           dec.type = 'button';
-          dec.className = 'mini-btn danger';
-          dec.textContent = 'DECLINE';
+          dec.className = 'mini-btn';
+          dec.textContent = '✕';
+          dec.title = 'Decline';
           dec.addEventListener('click', () => declineRequest(r.id));
-          actions.append(acc, dec);
-          card.append(head, actions);
+          head.append(img, meta, acc, dec);
+          card.appendChild(head);
           panelBody.appendChild(card);
         }
-        if (out.length) {
-          const hdr = document.createElement('div');
-          hdr.className = 'row-sub';
-          hdr.style.fontWeight = '700';
-          hdr.textContent = 'SENT REQUESTS';
-          panelBody.appendChild(hdr);
-          for (const r of out) {
-            const card = document.createElement('div');
-            card.className = 'row-card';
-            const n = document.createElement('div');
-            n.className = 'row-name';
-            n.textContent = r.name;
-            const s = document.createElement('div');
-            s.className = 'row-sub';
-            s.textContent = 'Waiting for reply...';
-            card.append(n, s);
-            panelBody.appendChild(card);
-          }
-        }
-        return;
       }
 
-      if (activeTab === 'chat') {
-        if (activeChatPeerId && isFriend(activeChatPeerId)) {
-          renderThreadView(activeChatPeerId, false);
-          return;
-        }
-        panelTitle.textContent = 'Friends Chat';
-        const friendIds = Object.keys(social.friends);
-        if (!friendIds.length) {
-          panelBody.appendChild(makeEmpty('Add a friend first to chat here. Messages from non-friends go to the SPAM tab.'));
-          return;
+      // 2. Friends (tap row to chat; single 📍 button to locate when online)
+      if (friendIds.length) {
+        if (incoming.length) {
+          const lbl = document.createElement('div');
+          lbl.className = 'section-label';
+          lbl.textContent = 'Friends';
+          panelBody.appendChild(lbl);
         }
         for (const id of friendIds) {
           const f = getPeerProfile(id);
+          const live = peers.get(id);
           const msgs = social.messages[id] || [];
           const last = msgs[msgs.length - 1];
           const unread = social.unreadChat[id] || 0;
+
           const card = document.createElement('div');
-          card.className = 'row-card';
-          card.style.cursor = 'pointer';
-          card.addEventListener('click', () => openThread(id, 'chat'));
+          card.className = 'row-card clickable';
+          card.addEventListener('click', () => openThread(id));
           const head = document.createElement('div');
           head.className = 'row-head';
           const img = document.createElement('img');
@@ -4156,7 +4075,11 @@
           n.textContent = f.name;
           const s = document.createElement('div');
           s.className = 'row-sub';
-          s.textContent = last ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 38)}` : 'Tap to start chatting';
+          s.textContent = last
+            ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 32)}`
+            : live
+              ? '● Online · Tap to chat'
+              : 'Tap to chat';
           meta.append(n, s);
           head.append(img, meta);
           if (unread > 0) {
@@ -4165,30 +4088,41 @@
             b.textContent = String(unread);
             head.appendChild(b);
           }
+          if (live && Number.isFinite(live.lng) && Number.isFinite(live.lat)) {
+            const locBtn = document.createElement('button');
+            locBtn.type = 'button';
+            locBtn.className = 'mini-btn gold';
+            locBtn.textContent = '📍';
+            locBtn.title = `Locate ${f.name}`;
+            locBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              map.flyTo({ center: [live.lng, live.lat], zoom: 16, speed: 1.5 });
+              openPlayerCard(id);
+              closePanel();
+            });
+            head.appendChild(locBtn);
+          }
           card.appendChild(head);
           panelBody.appendChild(card);
         }
-        return;
       }
 
-      if (activeTab === 'spam') {
-        if (activeChatPeerId && !isFriend(activeChatPeerId)) {
-          renderThreadView(activeChatPeerId, true);
-          return;
-        }
-        panelTitle.textContent = 'Spam Box (Non-Friends)';
-        const spamIds = Object.keys(social.messages).filter((id) => !isFriend(id) && !social.blocked[id] && (social.messages[id] || []).length > 0);
-        if (!spamIds.length) {
-          panelBody.appendChild(makeEmpty('Empty. Texts from people who are not your friends land safely here.'));
-          return;
-        }
-        for (const id of spamIds) {
-          const p = getPeerProfile(id);
-          const msgs = social.messages[id] || [];
-          const last = msgs[msgs.length - 1];
-          const unread = social.unreadSpam[id] || 0;
+      // 3. Nearby online walkers (tap row to view on map; single + ADD button)
+      if (nearby.length) {
+        const lbl = document.createElement('div');
+        lbl.className = 'section-label';
+        lbl.textContent = 'Nearby';
+        panelBody.appendChild(lbl);
+        for (const p of nearby) {
           const card = document.createElement('div');
-          card.className = 'row-card';
+          card.className = 'row-card clickable';
+          card.addEventListener('click', () => {
+            if (Number.isFinite(p.lng) && Number.isFinite(p.lat)) {
+              map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 1.5 });
+            }
+            openPlayerCard(p.id);
+            closePanel();
+          });
           const head = document.createElement('div');
           head.className = 'row-head';
           const img = document.createElement('img');
@@ -4202,38 +4136,76 @@
           n.textContent = p.name;
           const s = document.createElement('div');
           s.className = 'row-sub';
-          s.textContent = last ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 42)}` : '';
+          s.textContent = Number.isFinite(p.lng) && Number.isFinite(p.lat)
+            ? formatDist(haversineM(myLngLat, [p.lng, p.lat]))
+            : 'Online';
           meta.append(n, s);
-          head.append(img, meta);
-          if (unread > 0) {
-            const b = document.createElement('span');
-            b.className = 'badge';
-            b.textContent = String(unread);
-            head.appendChild(b);
-          }
-          const actions = document.createElement('div');
-          actions.className = 'row-actions';
-          const openBtn = document.createElement('button');
-          openBtn.type = 'button';
-          openBtn.className = 'mini-btn gold';
-          openBtn.textContent = 'OPEN';
-          openBtn.addEventListener('click', () => openThread(id, 'spam'));
           const addBtn = document.createElement('button');
           addBtn.type = 'button';
           addBtn.className = 'mini-btn primary';
-          addBtn.textContent = social.incoming[id] ? 'ACCEPT' : '+ FRIEND';
-          addBtn.addEventListener('click', () => {
-            if (social.incoming[id]) acceptFriend(id);
-            else sendFriendRequest(id);
+          addBtn.textContent = social.outgoing[p.id] ? 'SENT' : '+ ADD';
+          addBtn.disabled = Boolean(social.outgoing[p.id]);
+          addBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sendFriendRequest(p.id);
           });
-          const rptBtn = document.createElement('button');
-          rptBtn.type = 'button';
-          rptBtn.className = 'mini-btn danger';
-          rptBtn.textContent = 'REPORT';
-          rptBtn.addEventListener('click', () => reportPlayer(id, 'spam'));
-          actions.append(openBtn, addBtn, rptBtn);
-          card.append(head, actions);
+          head.append(img, meta, addBtn);
+          card.appendChild(head);
           panelBody.appendChild(card);
+        }
+      }
+
+      // 4. Non-friend messages (hidden unless non-empty, collapsed by default)
+      if (otherMsgIds.length) {
+        const unreadOther = otherMsgIds.reduce((sum, id) => sum + (social.unreadSpam[id] || 0), 0);
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'other-toggle';
+        const left = document.createElement('span');
+        left.textContent = `Other messages (${otherMsgIds.length})`;
+        const right = document.createElement('span');
+        right.textContent = showOtherMsgs ? '▲' : unreadOther > 0 ? `${unreadOther} new ▼` : '▼';
+        toggleBtn.append(left, right);
+        toggleBtn.addEventListener('click', () => {
+          showOtherMsgs = !showOtherMsgs;
+          renderPanel();
+        });
+        panelBody.appendChild(toggleBtn);
+
+        if (showOtherMsgs) {
+          for (const id of otherMsgIds) {
+            const p = getPeerProfile(id);
+            const msgs = social.messages[id] || [];
+            const last = msgs[msgs.length - 1];
+            const unread = social.unreadSpam[id] || 0;
+            const card = document.createElement('div');
+            card.className = 'row-card clickable';
+            card.addEventListener('click', () => openThread(id));
+            const head = document.createElement('div');
+            head.className = 'row-head';
+            const img = document.createElement('img');
+            img.className = 'row-avatar';
+            img.src = p.avatarUrl || DEFAULT_AVATAR;
+            img.alt = p.name;
+            const meta = document.createElement('div');
+            meta.className = 'row-meta';
+            const n = document.createElement('div');
+            n.className = 'row-name';
+            n.textContent = p.name;
+            const s = document.createElement('div');
+            s.className = 'row-sub';
+            s.textContent = last ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 32)}` : '';
+            meta.append(n, s);
+            head.append(img, meta);
+            if (unread > 0) {
+              const b = document.createElement('span');
+              b.className = 'badge';
+              b.textContent = String(unread);
+              head.appendChild(b);
+            }
+            card.appendChild(head);
+            panelBody.appendChild(card);
+          }
         }
       }
     }
