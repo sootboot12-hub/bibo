@@ -633,7 +633,7 @@ let channel = null;
 let channelJoinedVerified = false;
 
 function isPageActive() {
-  return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
+  return !pageUnloading && !parentHidden && !yieldedToOtherTab;
 }
 
 let supabaseClient = null;
@@ -2692,7 +2692,7 @@ function pauseSession({ unload = false } = {}) {
 
 async function resumeSession({ claim = true } = {}) {
   pageUnloading = false;
-  if (document.hidden || parentHidden) return;
+  if (parentHidden) return;
   if (claim) {
     yieldedToOtherTab = false;
     try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
@@ -2724,7 +2724,7 @@ tabBus?.addEventListener('message', (e) => {
       syncPeerMarkers();
     }
   } else if (d.type === 'release') {
-    if (!document.hidden && !parentHidden && !pageUnloading) resumeSession({ claim: true });
+    if (!parentHidden && !pageUnloading) resumeSession({ claim: true });
   }
 });
 
@@ -2736,19 +2736,21 @@ window.addEventListener('storage', (e) => {
     if (isPageActive()) trackPresence();
   }
 });
+// Keep presence active across brief app/tab switches; only untrack on actual tab close.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pauseSession({ unload: false });
-  else resumeSession({ claim: true });
+  if (!document.hidden) resumeSession({ claim: true });
 });
 window.addEventListener('focus', () => {
-  if (!document.hidden && !parentHidden && yieldedToOtherTab) resumeSession({ claim: true });
+  if (!parentHidden && yieldedToOtherTab) resumeSession({ claim: true });
 });
-window.addEventListener('pagehide', (e) => pauseSession({ unload: !e.persisted }));
+window.addEventListener('pagehide', (e) => {
+  if (!e.persisted) pauseSession({ unload: true });
+});
 window.addEventListener('pageshow', (e) => {
   if (e.persisted || !document.hidden) resumeSession({ claim: true });
 });
 window.addEventListener('beforeunload', () => pauseSession({ unload: true }));
-document.addEventListener('freeze', () => pauseSession({ unload: false }));
+document.addEventListener('freeze', () => stopGeoWatch());
 document.addEventListener('resume', () => resumeSession({ claim: true }));
 
 // ---------------- Boot Immediately in Parallel ----------------
