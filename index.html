@@ -2,651 +2,4128 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WCX7K2C5"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#ff4d1a" />
+  <meta name="theme-color" content="#f4eee2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>bibo.run — Free Browser AR Game · Find My Wife</title>
-  <meta name="description" content="Help Bibo follow the live AR trail on your street, fight off sky monsters, and find his missing wife. Free zero-install browser AR game for Android &amp; iOS." />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>bibo.run — Find the Highest Peak Near You</title>
+  <meta name="description" content="Find the highest peak within 5 km of your location, get the closest route, and share live pins with friends on bibo.run." />
   <link rel="canonical" href="https://bibo.run/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://bibo.run/" />
-  <meta property="og:title" content="FIND MY WIFE — Help Bibo on bibo.run" />
-  <meta property="og:description" content="Help Bibo follow the AR trail, fight off sky monsters, and find his missing wife — free right in your browser." />
-  <meta property="og:image" content="https://bibo.run/assets/art/bibo-city-adventure.jpg" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="FIND MY WIFE — Help Bibo on bibo.run" />
-  <meta name="twitter:description" content="Help Bibo follow the AR trail, fight off sky monsters, and find his missing wife — free right in your browser." />
-  <meta name="twitter:image" content="https://bibo.run/assets/art/bibo-city-adventure.jpg" />
-  <meta name="twitter:image:alt" content="Orange Bibo waving along a sunlit trail lined with glowing golden orbs" />
+  <meta property="og:title" content="bibo.run — Find the Highest Peak Near You" />
+  <meta property="og:description" content="Locate the highest elevation peak in your area, route there, and share live locations with friends." />
+  <meta property="og:image" content="https://bibo.run/assets/art/bibo-app-icon.jpg" />
   <link rel="icon" type="image/jpeg" href="./assets/art/bibo-app-icon.jpg" />
   <link rel="apple-touch-icon" href="./assets/art/bibo-app-icon.jpg" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
-
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=70" />
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://esm.sh" crossorigin />
+  <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <style>
+    :root {
+      --paper: #f4eee2;
+      --ink: #141914;
+      --gold: #f4b400;
+      --blaze: #ff4d1a;
+      --pine: #1f6e43;
+      --muted: #5a605a;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    .hidden { display: none !important; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--paper);
+      font-family: var(--font-mono);
+      color: var(--ink);
+    }
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    /* Clean default OpenFreeMap world map (no custom map filter/overlay) */
+    #world-map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+    }
+
+    /* Multiplayer Avatar Pins */
+    .sq-pin {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      border-radius: 6px;
+      border: 3px solid var(--ink);
+      box-shadow: 0 3px 0 var(--ink);
+      background: var(--gold);
+      cursor: pointer;
+    }
+    .sq-pin.user {
+      width: 52px;
+      height: 52px;
+      border-color: var(--blaze);
+      box-shadow: 0 4px 0 var(--ink), 0 0 0 2px var(--ink);
+    }
+    .sq-pin.friend {
+      border-color: var(--pine);
+    }
+    .sq-pin.focused {
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .sq-pin img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      border-radius: 3px;
+    }
+    /* Dropped Point Focus Pin */
+    .point-pin {
+      position: relative;
+      cursor: pointer;
+    }
+    .point-pin-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: pinDrop 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+    }
+    .point-pin-head {
+      width: 30px;
+      height: 30px;
+      background: var(--blaze);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .point-pin-dot {
+      width: 10px;
+      height: 10px;
+      background: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+    }
+    .point-pin-stem {
+      width: 4px;
+      height: 11px;
+      background: var(--ink);
+      margin-top: -1px;
+    }
+    /* Dedicated Highest Peak Summit Pin (coexists with GPS, dropped pins & peers) */
+    .peak-pin {
+      position: relative;
+      cursor: pointer;
+    }
+    .peak-pin-head {
+      width: 34px;
+      height: 34px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .peak-pin.focused .peak-pin-head {
+      background: var(--ink);
+      color: var(--gold);
+      outline: 3px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .peak-pin .pin-label {
+      background: var(--ink);
+      color: var(--gold);
+      border: 1.5px solid var(--gold);
+    }
+    @keyframes pinDrop {
+      0% { transform: translateY(-16px) scale(0.82); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .pin-label {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 4px);
+      transform: translateX(-50%);
+      padding: 2px 6px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      border-radius: 2px;
+      pointer-events: none;
+    }
+    .pin-dot {
+      position: absolute;
+      right: -4px;
+      top: -4px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #22c55e;
+      border: 2px solid #fff;
+    }
+
+    /* Top Bar: Social Toggle + Version Chip */
+    .top-bar {
+      position: fixed;
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      top: max(12px, env(safe-area-inset-top));
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .top-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+    .version-chip {
+      padding: 3px 6px;
+      background: rgba(244, 238, 226, 0.88);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
+      border-radius: 2px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      opacity: 0.82;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .hud-btn {
+      position: relative;
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 3px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .hud-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+    .hud-btn.active {
+      background: var(--ink);
+      color: var(--gold);
+    }
+    .sol-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #9945ff, #14f195);
+      border: 1.5px solid var(--ink);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .hud-btn.wallet-connected {
+      background: var(--ink);
+      color: #14f195;
+    }
+    .hud-btn.wallet-connected .sol-dot {
+      background: #14f195;
+      border-color: #14f195;
+    }
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+    }
+    .online-dot.off {
+      background: #ef4444;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      background: var(--blaze);
+      color: #fff;
+      border-radius: 2px;
+      font-size: 10px;
+      line-height: 1;
+    }
+    .badge.hidden { display: none; }
+
+    /* Social Panel (Friends, Requests, Chat, Spam) */
+    .social-panel {
+      position: fixed;
+      left: max(12px, env(safe-area-inset-left));
+      top: calc(max(12px, env(safe-area-inset-top)) + 44px);
+      width: min(360px, calc(100vw - 24px));
+      max-height: min(68dvh, 520px);
+      z-index: 30;
+      background: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 6px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .social-panel.hidden { display: none; }
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 2.5px solid var(--ink);
+      background: #f5f5f5;
+    }
+    .tab-btn {
+      padding: 9px 4px;
+      border: 0;
+      border-right: 1.5px solid #ddd;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .tab-btn:last-child { border-right: 0; }
+    .tab-btn.active {
+      background: var(--ink);
+      color: var(--gold);
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-bottom: 1.5px solid #e5e5e5;
+      font-size: 11px;
+      font-weight: 700;
+      background: #fafafa;
+    }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 150px;
+    }
+    .empty-note {
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+      padding: 22px 10px;
+      line-height: 1.45;
+    }
+    .row-card {
+      border: 2px solid var(--ink);
+      border-radius: 3px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #fff;
+    }
+    .row-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .row-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 3px;
+      border: 2px solid var(--ink);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .row-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .row-name {
+      font-size: 12px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-sub {
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .mini-btn {
+      padding: 5px 8px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      background: #fff;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-btn.primary { background: var(--pine); color: #fff; }
+    .mini-btn.gold { background: var(--gold); color: var(--ink); }
+    .mini-btn.danger { background: var(--blaze); color: #fff; }
+    .mini-btn:active { transform: translateY(1px); }
+
+    /* Chat View */
+    .chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    .msg-bubble {
+      max-width: 84%;
+      padding: 7px 9px;
+      border: 2px solid var(--ink);
+      border-radius: 3px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .msg-bubble.me {
+      align-self: flex-end;
+      background: var(--gold);
+    }
+    .msg-bubble.them {
+      align-self: flex-start;
+      background: #f3f4f6;
+    }
+    .msg-time {
+      display: block;
+      font-size: 9px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .msg-loc-card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .msg-loc-title {
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .msg-loc-coords {
+      font-size: 9.5px;
+      color: var(--muted);
+    }
+    .chat-form {
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+      border-top: 2px solid var(--ink);
+      background: #fafafa;
+    }
+    .chat-loc-btn {
+      padding: 6px 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    /* Player & Share Popover Cards */
+    .player-card,
+    .share-card {
+      position: fixed;
+      left: 50%;
+      bottom: max(168px, calc(env(safe-area-inset-bottom) + 160px));
+      transform: translateX(-50%);
+      width: min(320px, calc(100vw - 24px));
+      z-index: 28;
+      background: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .share-card {
+      z-index: 29;
+    }
+    .player-card.hidden,
+    .share-card.hidden { display: none; }
+    .focus-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: var(--gold);
+      color: var(--ink);
+      align-self: flex-start;
+    }
+    .focus-tag.point {
+      background: var(--blaze);
+      color: #fff;
+    }
+    .share-hint {
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .share-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      padding-top: 4px;
+      border-top: 1.5px solid #e5e5e5;
+    }
+    .share-friends-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 156px;
+      overflow-y: auto;
+    }
+    .share-friend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      background: #fafafa;
+    }
+    .share-friend-row .row-avatar {
+      width: 28px;
+      height: 28px;
+    }
+
+    /* Vertical Movie-Poster Profile Frame Button (change photo) */
+    .avatar-dock {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .name-chip {
+      max-width: 112px;
+      padding: 4px 7px;
+      background: #fff;
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: 2px;
+      box-shadow: 0 2px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .avatar-btn {
+      position: relative;
+      width: 92px;
+      height: 138px;
+      padding: 4px;
+      border-radius: 3px;
+      border: 3px solid var(--ink);
+      box-shadow: 0 6px 0 var(--ink);
+      background: var(--paper);
+      overflow: hidden;
+      cursor: pointer;
+      display: block;
+    }
+    .avatar-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 var(--ink);
+    }
+    .avatar-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      border: 1.5px solid var(--ink);
+      display: block;
+    }
+    .avatar-edit-dot {
+      position: absolute;
+      right: 7px;
+      bottom: 7px;
+      width: 24px;
+      height: 24px;
+      border-radius: 2px;
+      background: var(--ink);
+      color: var(--gold);
+      border: 1.5px solid var(--paper);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 21px;
+      text-align: center;
+    }
+
+    /* Main Middle Dock: Primary FIND PEAK + A* Closest Route Button */
+    .find-peak-dock {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 22;
+      display: inline-flex;
+      align-items: stretch;
+      gap: 6px;
+      max-width: calc(100vw - 176px);
+    }
+    .find-peak-btn {
+      min-width: 138px;
+      max-width: min(216px, calc(100vw - 196px));
+      min-height: 50px;
+      padding: 7px 14px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      background: var(--gold);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      cursor: pointer;
+      text-align: center;
+    }
+    .find-peak-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .find-peak-btn.active {
+      background: var(--ink);
+      color: var(--gold);
+    }
+    .find-peak-btn[data-busy="1"] {
+      opacity: 0.92;
+      cursor: wait;
+    }
+    .find-peak-main {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      max-width: 100%;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+    .find-peak-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .find-peak-sub {
+      max-width: 100%;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: rgba(20, 25, 20, 0.78);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .find-peak-btn.active .find-peak-sub {
+      color: var(--paper);
+    }
+    .find-peak-clear {
+      width: 38px;
+      min-height: 50px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--blaze);
+      color: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .find-peak-clear:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    @media (max-width: 430px) {
+      .avatar-btn {
+        width: 76px;
+        height: 114px;
+      }
+      .name-chip {
+        max-width: 82px;
       }
     }
-  </script>
+
+    /* Right-side action dock (stacked vertically so bottom-center Find Peak stays clear) */
+    .action-dock {
+      position: fixed;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .action-row {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .share-btn {
+      height: 44px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--blaze);
+      color: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .share-btn.point-mode {
+      background: var(--ink);
+      color: var(--gold);
+      padding: 0 10px;
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+      max-width: calc(100vw - 120px);
+    }
+    .share-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .gps-btn {
+      width: 48px;
+      height: 46px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--gold);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      cursor: pointer;
+    }
+    .gps-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .gps-btn[data-locating="1"] svg {
+      animation: gpsPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes gpsPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.84); opacity: 0.55; }
+    }
+    .install-app-btn {
+      min-width: 148px;
+      padding: 12px 18px;
+      background: var(--pine);
+      color: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 0 5px 0 var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .install-app-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .install-app-btn.hidden { display: none; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+      transform: translateX(-50%);
+      background: var(--ink);
+      color: var(--gold);
+      border: 2px solid var(--gold);
+      border-radius: 3px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .toast.show { opacity: 1; }
+    .turnstile-slot {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 60;
+    }
+    .turnstile-slot:empty { display: none; }
+
+    /* Clean Minimal Startup Screen (0% canvas/JS overhead) */
+    .bibo-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: opacity 0.18s ease;
+    }
+    .bibo-loader.exiting {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .loader-mark-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .loader-bar {
+      width: 148px;
+      height: 3px;
+      background: rgba(20, 25, 20, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .loader-bar-fill {
+      height: 100%;
+      width: 28%;
+      background: var(--ink);
+      border-radius: 99px;
+      transition: width 0.2s ease;
+    }
+    .loader-label {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .maplibregl-ctrl-attrib {
+      font-size: 9px !important;
+      opacity: 0.7;
+    }
+  </style>
 </head>
 <body>
-  <!-- Live Camera Feed + Fallback Ground Backdrop -->
-  <div id="ar-stage">
-    <div id="sim-sky"></div>
-    <video id="camera-video" autoplay playsinline muted></video>
-    <canvas id="ar-canvas"></canvas>
-    <canvas id="yolo-canvas" aria-hidden="true"></canvas>
-  </div>
-
-  <!-- WebXR DOM Overlay Container (renders Game HUD over native ARCore camera) -->
-  <div id="xr-overlay" class="xr-overlay">
-    <!-- Compact Top-Pinned Outdoor Arcade HUD (keeps camera & AR stage clear) -->
-    <header id="top-hud" class="hud-layer hidden">
-      <div class="hud-top-row">
-        <div id="step-pill" class="stat-tile stat-tile-ink" title="Steps">
-          <svg class="stat-svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M7 13c-1.5 0-2.5 1.3-2.5 3.2S5.8 20 7.5 20s2.5-1.5 2.5-3.5S8.8 13 7 13Z" />
-            <path d="M16.5 4c-1.6 0-2.7 1.4-2.7 3.4s1.2 3.8 3 3.8 2.7-1.6 2.7-3.6S18.2 4 16.5 4Z" />
-          </svg>
-          <span id="step-count" class="stat-value">0</span>
-          <span class="stat-label sr-only">STEPS</span>
-        </div>
-
-        <div id="orb-pill" class="stat-tile stat-tile-gold" title="Orbs collected">
-          <svg class="stat-svg" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
-            <path d="M12 2L20 12L12 22L4 12L12 2Z" />
-          </svg>
-          <span id="orb-count" class="stat-value">0/0</span>
-        </div>
-
-        <div id="saves-pill" class="stat-tile stat-tile-blaze hidden" title="Bibo saves">
-          <svg class="stat-svg" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
-            <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" />
-          </svg>
-          <span id="saves-count" class="stat-value">0</span>
-        </div>
-
-        <div id="quest-pill" class="quest-pill">
-          <span id="cue-icon" class="cue-icon">↑</span>
-          <span id="cue-title" class="cue-title">FOLLOW TRAIL</span>
-          <span id="next-dist" class="dist-chip">—</span>
-          <div class="quest-progress-track">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-        </div>
-
-        <button id="btn-hud-toggle" class="hud-toggle-btn" type="button" aria-expanded="true" aria-label="Collapse HUD" title="Toggle compact HUD">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m18 15-6-6-6 6" />
-          </svg>
-        </button>
-      </div>
-
-      <div id="bottom-dock" class="bottom-dock top-action-dock hidden" role="toolbar" aria-label="Game controls">
-        <button id="btn-open-route" class="dock-btn" type="button">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
-            <circle cx="12" cy="11" r="2.2" />
-          </svg>
-          <span>TRAIL</span>
-        </button>
-        <button id="btn-obstacle" class="dock-btn dock-btn-warn" type="button" aria-label="Detour to nearest Bibo">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="7" />
-            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-          </svg>
-          <span>DETOUR</span>
-        </button>
-        <button id="btn-yolo-radar" class="dock-btn stat-tile-radar" type="button" aria-pressed="false" title="Toggle YOLO obstacle radar">
-          <span class="radar-dot" aria-hidden="true"></span>
-          <span id="yolo-radar-label" class="radar-label">YOLO</span>
-        </button>
-      </div>
-
-      <div class="hud-meta-row">
-        <button id="duo-pill" class="duo-pill hidden" type="button">
-          <span class="duo-dot" aria-hidden="true"></span>
-          <span id="duo-text">BIBO #1 · FINDING BIBO #2…</span>
-        </button>
-
-        <div id="perf-stats-bar" class="perf-stats-bar" aria-label="Live performance telemetry">
-          <span class="perf-chip"><span id="perf-track" class="perf-v">--</span></span>
-          <span class="perf-sep" aria-hidden="true">·</span>
-          <span class="perf-chip"><span class="perf-k">FPS</span> <span id="perf-fps" class="perf-v">--</span></span>
-          <span class="perf-sep" aria-hidden="true">·</span>
-          <span class="perf-chip"><span class="perf-k">CPU</span> <span id="perf-cpu" class="perf-v">--%</span></span>
-          <span class="perf-sep" aria-hidden="true">·</span>
-          <span class="perf-chip"><span id="perf-ram-key" class="perf-k">RAM</span> <span id="perf-ram" class="perf-v">--</span></span>
-          <span id="perf-infer-wrap" class="perf-infer-wrap hidden">
-            <span class="perf-sep" aria-hidden="true">·</span>
-            <span class="perf-chip"><span id="perf-ms" class="perf-v">--ms</span></span>
-          </span>
-        </div>
-      </div>
-
-      <div id="yolo-model-bar" class="yolo-model-bar hidden" role="group" aria-label="Switch YOLO model">
-        <button class="yolo-model-chip" type="button" data-model="v10n-fp32">
-          <span class="ym-name">v10n FP32</span><span class="ym-meta">Objects</span>
-        </button>
-        <button class="yolo-model-chip" type="button" data-model="v8n-pose">
-          <span class="ym-name">v8n-Pose</span><span class="ym-meta">Skeleton</span>
-        </button>
-      </div>
-
-      <div id="yolo-alert-pill" class="yolo-alert-pill hidden" role="status" aria-live="polite"></div>
-    </header>
-
-    <!-- Big Animated Directional Turn Arrows (Zero-Text, Easy Visual Guidance) -->
-    <div id="offscreen-cue" class="offscreen-cue hidden" role="status" aria-live="polite" aria-label="Turn direction">
-      <svg class="big-arrow-svg big-arrow-side" viewBox="0 0 144 104" width="116" height="84" aria-hidden="true">
-        <g class="arrow-trail-2">
-          <path d="M10 24 L30 52 L10 80" fill="none" stroke="#141914" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M10 24 L30 52 L10 80" fill="none" stroke="#f4b400" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-        <g class="arrow-trail-1">
-          <path d="M34 20 L56 52 L34 84" fill="none" stroke="#141914" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M34 20 L56 52 L34 84" fill="none" stroke="#f4b400" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-        <g class="arrow-head">
-          <path d="M64 31 L90 31 L90 11 L136 52 L90 93 L90 73 L64 73 Z" fill="#ff4d1a" stroke="#141914" stroke-width="6.5" stroke-linejoin="round" />
-          <path d="M95 23 L122 47" fill="none" stroke="#fff6e0" stroke-width="4" stroke-linecap="round" opacity="0.85" />
-        </g>
-      </svg>
-      <svg class="big-arrow-svg big-arrow-uturn" viewBox="0 0 120 120" width="108" height="108" aria-hidden="true">
-        <path d="M84 96 L84 48 C84 22 38 22 38 48 L38 66" fill="none" stroke="#141914" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
-        <path d="M84 96 L84 48 C84 22 38 22 38 48 L38 66" fill="none" stroke="#f4b400" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
-        <path d="M14 58 L38 98 L62 58 Z" fill="#ff4d1a" stroke="#141914" stroke-width="6.5" stroke-linejoin="round" />
-        <path d="M78 44 C78 32 54 30 46 37" fill="none" stroke="#fff6e0" stroke-width="3.5" stroke-linecap="round" opacity="0.85" />
-      </svg>
+  <!-- Clean Minimal Startup Overlay (dismisses immediately when map is ready) -->
+  <div id="bibo-loader" class="bibo-loader" role="status" aria-live="polite" aria-label="Loading bibo.run">
+    <div class="loader-mark">
+      <span class="loader-mark-box" aria-hidden="true">B</span>
+      <span>bibo.run</span>
     </div>
-
-    <!-- Bottom-Right Circular Red Camera Snap Button -->
-    <button id="btn-snap-postcard" class="snap-fab hidden" type="button" aria-label="Take and share a Bibo snap" title="Snap">
-      <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9Z" />
-        <circle cx="12" cy="13" r="3.4" />
-      </svg>
-    </button>
-
-    <!-- Compact Arcade Toast -->
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- Mutual Consent Golden Beacon Proposal Card -->
-    <div id="beacon-consent-card" class="beacon-consent-card hidden" role="dialog" aria-label="Golden Beacon meetup invite">
-      <div class="beacon-consent-head">
-        <span class="beacon-consent-kicker">⭐ PUBLIC GOLDEN BEACON</span>
-        <span id="beacon-consent-dist" class="beacon-consent-dist">150–300 m · NE</span>
-      </div>
-      <div id="beacon-consent-title" class="beacon-consent-title">Meet GOLD FOX at Public Plaza?</div>
-      <p id="beacon-consent-note" class="beacon-consent-note">
-        Both Bibos walk to this shared public spot. Your exact GPS is never shared.
-      </p>
-      <div class="beacon-consent-actions">
-        <button id="btn-beacon-accept" class="arcade-btn arcade-btn-primary" type="button">✓ Walk There</button>
-        <button id="btn-beacon-decline" class="arcade-btn arcade-btn-secondary" type="button">Skip</button>
-        <button id="btn-beacon-block" class="arcade-btn arcade-btn-danger" type="button" aria-label="Block explorer">Block</button>
-      </div>
-    </div>
-
-    <!-- Safety, Physical QR Handshake, Wave, Block & Report Sheet -->
-    <div id="safety-modal" class="modal-backdrop hidden">
-      <div class="dest-sheet paper-card">
-        <div class="planner-title-row">
-          <h2 id="safety-beacon-name">⭐ GOLDEN BEACON</h2>
-          <button id="btn-close-safety" class="icon-btn" type="button" aria-label="Close">✕</button>
-        </div>
-        <p id="safety-status-text" class="planner-help">
-          Both Bibos walk to this verified public landmark. Exact GPS is never shared.
-        </p>
-
-        <!-- Physical In-Person QR + 6-Char Handshake Confirmation (Anti-GPS-Spoof!) -->
-        <div id="qr-handshake-box" class="qr-handshake-box hidden">
-          <div class="qr-box-row">
-            <canvas id="qr-handshake-canvas" class="qr-canvas" width="144" height="144" aria-label="Your Bibo Meetup QR Code"></canvas>
-            <div class="qr-box-info">
-              <span class="qr-kicker">IN-PERSON HANDSHAKE</span>
-              <div id="qr-handshake-code" class="qr-code-text">--- ---</div>
-              <p class="qr-help">Show this QR at the Golden Beacon or enter your teammate’s code to verify physical meetup.</p>
-            </div>
-          </div>
-          <form id="qr-verify-form" class="search-row">
-            <input id="qr-code-input" type="text" maxlength="9" placeholder="Partner code (e.g. B7K-4M9)" autocomplete="off" />
-            <button type="submit">VERIFY</button>
-          </form>
-          <button id="btn-scan-qr" class="arcade-btn arcade-btn-secondary qr-scan-btn" type="button">📷 Scan Teammate QR</button>
-        </div>
-
-        <p id="safety-expiry-text" class="safety-expiry-line">
-          ⏳ Auto-expires in 20m · Private authenticated room
-        </p>
-        <div class="safety-actions">
-          <button id="btn-safety-wave" class="arcade-btn arcade-btn-primary" type="button">👋 Wave</button>
-          <button id="btn-safety-block" class="arcade-btn arcade-btn-secondary" type="button">🛡️ Block</button>
-          <button id="btn-safety-report" class="arcade-btn arcade-btn-danger" type="button">🚩 Report</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Full-screen celebratory confetti & hearts layer (works inside WebXR DOM overlay too!) -->
-    <div id="hud-fx-layer" class="hud-fx-layer" aria-hidden="true"></div>
-
-    <!-- Pick a Trail Sheet -->
-    <div id="dest-modal" class="modal-backdrop hidden">
-      <div class="dest-sheet paper-card">
-        <div class="planner-title-row">
-          <h2>PICK A TRAIL</h2>
-          <button id="btn-close-dest" class="icon-btn" type="button" aria-label="Close">✕</button>
-        </div>
-
-        <form id="search-form" class="search-row">
-          <input id="search-input" type="text" placeholder="Search a place to walk to…" autocomplete="off" />
-          <button type="submit">GO</button>
-        </form>
-        <div id="search-results" class="search-results hidden"></div>
-
-        <p class="planner-help">
-          Walk to any real place or drop a quick 6-orb loop right around you.
-        </p>
-
-        <div class="planner-actions">
-          <button id="btn-demo-trail" class="arcade-btn arcade-btn-primary" type="button">Quick Quest</button>
-          <button id="btn-share-trail" class="arcade-btn arcade-btn-secondary" type="button">Share</button>
-          <button id="btn-clear-trail" class="arcade-btn arcade-btn-secondary" type="button">Clear</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Quest Complete Modal -->
-    <div id="victory-modal" class="modal-backdrop hidden">
-      <div class="modal-card paper-card">
-        <img id="victory-art" class="victory-art" src="./assets/art/bibo-victory-badge.jpg" alt="Bibo Quest Complete Trophy" />
-        <div id="victory-stamp" class="victory-stamp">CLEARED</div>
-        <h2 id="victory-title">QUEST COMPLETE</h2>
-        <p id="victory-summary">Every orb on the trail collected.</p>
-        <div class="victory-stats">
-          <div class="v-stat v-stat-gold">
-            <span id="victory-orbs" class="v-stat-num">0</span>
-            <span class="v-stat-lbl">ORBS</span>
-          </div>
-          <div class="v-stat">
-            <span id="victory-steps" class="v-stat-num">0</span>
-            <span class="v-stat-lbl">STEPS</span>
-          </div>
-        </div>
-        <div class="modal-actions">
-          <button id="btn-victory-new" class="arcade-btn arcade-btn-primary" type="button">New Quest</button>
-          <button id="btn-victory-close" class="arcade-btn arcade-btn-secondary" type="button">Keep Roaming</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Full-Size Missing Poster Title Screen (mounted inside #xr-overlay so it crumples LIVE over WebXR ARCore & Camera!) -->
-    <div id="splash-screen" class="splash-screen">
-      <div id="poster-sheet" class="poster-sheet">
-        <svg class="topo-bg" viewBox="0 0 420 820" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <!-- Hand-plotted topographic contour loops -->
-          <g fill="none" stroke="#141914" stroke-opacity="0.11" stroke-width="1.3">
-            <path d="M-40 120 C 60 55, 190 45, 290 115 C 375 175, 430 140, 470 95" />
-            <path d="M-40 165 C 75 95, 210 95, 315 165 C 395 218, 445 190, 470 155" />
-            <path d="M-50 225 C 85 155, 225 160, 340 235 C 405 278, 445 255, 475 230" />
-            <path d="M-35 555 C 55 490, 175 470, 265 530 C 350 586, 415 565, 465 510" />
-            <path d="M-40 620 C 75 545, 215 540, 310 610 C 385 665, 435 645, 475 595" />
-            <path d="M-45 695 C 90 620, 235 625, 345 700 C 415 748, 455 728, 480 690" />
-            <ellipse cx="340" cy="95" rx="72" ry="44" transform="rotate(-14 340 95)" />
-            <ellipse cx="340" cy="95" rx="44" ry="25" transform="rotate(-14 340 95)" />
-            <ellipse cx="78" cy="645" rx="88" ry="52" transform="rotate(16 78 645)" />
-            <ellipse cx="78" cy="645" rx="52" ry="30" transform="rotate(16 78 645)" />
-          </g>
-
-          <!-- Winding vermilion trail across the map (animated marching dashes + moving orb runner) -->
-          <path
-            id="topo-trail-path"
-            class="topo-trail-line"
-            d="M 55 740 C 115 620, 315 605, 330 475 C 345 360, 95 365, 110 230 C 122 135, 265 130, 340 95"
-            fill="none"
-            stroke="#ff4d1a"
-            stroke-width="4.5"
-            stroke-linecap="round"
-            stroke-dasharray="10 12"
-          />
-
-          <!-- Plotted diamond orb waypoints + live summit pulse -->
-          <g stroke="#141914" stroke-width="2.5">
-            <polygon class="topo-diamond d1" points="110,217 121,230 110,243 99,230" fill="#f4b400" />
-            <polygon class="topo-diamond d2" points="330,462 341,475 330,488 319,475" fill="#f4b400" />
-            <g id="topo-summit-beacon" class="topo-summit-hotspot" role="button" aria-label="Hidden Summit Beacon">
-              <circle cx="340" cy="95" r="28" fill="transparent" stroke="none" />
-              <circle class="topo-summit-ring" cx="340" cy="95" r="14" fill="none" stroke="#ff4d1a" stroke-width="2.5" />
-              <circle cx="340" cy="95" r="9" fill="#ff4d1a" />
-              <circle cx="340" cy="95" r="3.5" fill="#f4eee2" stroke="none" />
-            </g>
-          </g>
-
-          <!-- Tiny golden Bibo-orb gliding along the dotted trail path -->
-          <g>
-            <circle r="7.5" fill="#f4b400" stroke="#141914" stroke-width="2.5" />
-            <circle r="2.5" fill="#f4eee2" />
-            <animateMotion dur="5.2s" repeatCount="indefinite" rotate="auto">
-              <mpath href="#topo-trail-path" />
-            </animateMotion>
-          </g>
-        </svg>
-
-        <!-- Playful In-Game Nano Banana Bibo Peeking from Poster Edges -->
-        <div class="mascot-stage">
-          <div class="mascot-peek peek-right" role="button" aria-label="Boop Bibo">
-            <div class="mascot-inner">
-              <canvas class="mascot-art" width="256" height="256"></canvas>
-            </div>
-          </div>
-
-          <div class="mascot-peek peek-left" role="button" aria-label="Boop Bibo">
-            <div class="mascot-inner">
-              <canvas class="mascot-art" width="256" height="256"></canvas>
-            </div>
-          </div>
-
-          <div class="mascot-peek peek-top" role="button" aria-label="Boop Bibo">
-            <div class="mascot-inner">
-              <canvas class="mascot-art" width="256" height="256"></canvas>
-            </div>
-          </div>
-
-          <!-- Secret Blue Bibo cameo summoned by Golden Beacon Overdrive! -->
-          <div id="secret-blue-peek" class="mascot-peek peek-bottom-secret hidden" role="button" aria-label="Wave at Blue Bibo">
-            <div class="mascot-inner">
-              <canvas id="secret-blue-canvas" class="mascot-art" width="256" height="256"></canvas>
-            </div>
-          </div>
-        </div>
-
-        <div id="mascot-fx-layer" class="mascot-fx-layer" aria-hidden="true"></div>
-
-        <div class="splash-shell">
-          <div class="splash-top">
-            <span id="splash-field-tag" class="field-tag poster-missing-tag">MISSING // BIBO.RUN</span>
-            <div class="splash-top-right">
-              <span id="boop-counter" class="boop-counter hidden">BOOPS ×0</span>
-              <span id="live-bibo-pill" class="live-bibo-pill hidden" aria-hidden="true">
-                <span class="live-bibo-dot" aria-hidden="true"></span>
-                <span id="live-bibo-count">1</span>
-                <span id="live-bibo-label">BIBO LIVE</span>
-              </span>
-            </div>
-          </div>
-
-          <div class="splash-hero">
-            <h1 class="game-title">
-              <span class="title-lead">FIND MY</span>
-              <span class="title-stamp">WIFE</span>
-            </h1>
-
-            <div class="poster-evidence-card">
-              <div class="poster-portrait-stage" data-nosnippet>
-                <div class="poster-portrait-frame">
-                  <img
-                    class="poster-wife-photo"
-                    src="./assets/art/bibo-wife-portrait.jpg"
-                    alt="Missing poster portrait of Bibo's Wife waving with a golden bow and red scarf"
-                    width="512"
-                    height="512"
-                  />
-                </div>
-
-                <div id="hero-trail-mark" class="trail-mark poster-bibo-inset" role="button" aria-label="Tickle Bibo">
-                  <span class="poster-please-bubble" aria-hidden="true">NO EXCUSES.</span>
-                  <canvas id="hero-bibo-canvas" class="hero-icon-art" width="280" height="280" aria-label="Animated Bibo"></canvas>
-                </div>
-              </div>
-
-              <div class="poster-reward-bar" aria-label="Reward 1,000,000 dollars — Bring her back at bibo.run">
-                <span class="reward-star" aria-hidden="true">★</span>
-                <span>$1,000,000 REWARD · BRING HER BACK</span>
-                <span class="reward-star" aria-hidden="true">★</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="splash-footer">
-            <button id="btn-launch-live" class="play-btn" type="button">
-              <span class="cta-label">FIND HER</span>
-              <span class="play-arrow" aria-hidden="true">→</span>
-            </button>
-
-            <nav class="splash-icon-bar" aria-label="Explore bibo.run">
-              <a class="splash-icon-btn icon-games" href="./games/" title="Bibo Arcade Games" aria-label="Games">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <rect x="2.5" y="6.5" width="19" height="11" />
-                  <path d="M7.5 9.5v5M5 12h5M15.5 11h.01M18 13h.01" />
-                </svg>
-                <span>GAMES</span>
-              </a>
-              <a class="splash-icon-btn icon-market" href="./market.html" title="Market" aria-label="Market">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <path d="M5 8h14l-1 12H6L5 8Z" />
-                  <path d="M9 8V5h6v3" />
-                </svg>
-                <span>SHOP</span>
-                <span id="market-badge" class="market-badge hidden">0</span>
-              </a>
-              <a class="splash-icon-btn icon-stats" href="./stats.html" title="Stats" aria-label="Stats">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true">
-                  <path d="M5 19v-8M12 19V5M19 19v-5" />
-                </svg>
-                <span>STATS</span>
-              </a>
-              <a class="splash-icon-btn icon-comics" href="./comics.html" title="Comics" aria-label="Comics">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <path d="M4 4h8v16H4zM12 4h8v16h-8z" />
-                </svg>
-                <span>COMIC</span>
-              </a>
-              <a class="splash-icon-btn icon-blog" href="./blog.html" title="Blog" aria-label="Blog">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <rect x="4" y="4" width="16" height="16" />
-                  <path d="M8 9h8M8 13h8M8 17h5" />
-                </svg>
-                <span>BLOG</span>
-              </a>
-              <a class="splash-icon-btn icon-art" href="./art.html" title="Art" aria-label="Art">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" />
-                  <circle cx="8.5" cy="9.5" r="1.5" />
-                  <path d="m21 16-5-5-7 7" />
-                </svg>
-                <span>ART</span>
-              </a>
-            </nav>
-
-            <aside id="pc-mobile-notice" class="pc-mobile-notice hidden" role="note" aria-label="Mobile availability notice">
-              <div class="pc-notice-head">
-                <span class="pc-notice-badge">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                    <rect x="6" y="2.5" width="12" height="19" />
-                    <line x1="10.5" y1="18" x2="13.5" y2="18" />
-                  </svg>
-                  ANDROID &amp; iOS
-                </span>
-                <button id="btn-copy-mobile-link" class="pc-notice-copy" type="button">COPY LINK</button>
-              </div>
-              <p class="pc-notice-text">
-                <strong>bibo.run</strong> runs live on <strong>Android</strong> &amp; <strong>iOS</strong> — open on your phone to hit the AR trail.
-              </p>
-            </aside>
-
-            <div class="splash-bottom-meta">
-              <span id="splash-version-line" class="splash-version-line">v2.0.111</span>
-              <span class="splash-meta-sep" aria-hidden="true">//</span>
-              <a class="splash-contact-link" href="mailto:hello@bibo.run">HELLO@BIBO.RUN</a>
-              <button id="btn-push-alerts" class="art-pack-link install-link" type="button" aria-label="Enable push notifications">ALERTS</button>
-              <button id="btn-install-pwa" class="art-pack-link install-link hidden" type="button">＋ INSTALL</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Dynamic Paper Crease / Faceted Shadow Overlay (flashes across the poster as it crumples into a ball!) -->
-        <svg id="poster-fold-overlay" class="poster-fold-overlay" viewBox="0 0 400 720" preserveAspectRatio="none" aria-hidden="true">
-          <polygon points="0,0 205,155 0,275" fill="rgba(20,25,20,0.22)" />
-          <polygon points="400,0 205,155 400,255" fill="rgba(255,253,245,0.34)" />
-          <polygon points="0,275 205,155 182,395 0,490" fill="rgba(255,253,245,0.24)" />
-          <polygon points="400,255 205,155 182,395 400,470" fill="rgba(20,25,20,0.28)" />
-          <polygon points="0,490 182,395 225,565 0,720" fill="rgba(20,25,20,0.30)" />
-          <polygon points="400,470 182,395 225,565 400,720" fill="rgba(255,253,245,0.26)" />
-          <polygon points="0,720 225,565 400,720" fill="rgba(20,25,20,0.20)" />
-          <g fill="none" stroke="#141914" stroke-width="3.5" stroke-opacity="0.72" stroke-linejoin="round">
-            <polyline points="0,0 205,155 400,0" />
-            <polyline points="0,275 205,155 182,395 400,255" />
-            <polyline points="0,490 182,395 225,565 400,470" />
-            <polyline points="0,720 225,565 400,720" />
-            <line x1="205" y1="155" x2="225" y2="565" />
-            <line x1="88" y1="0" x2="182" y2="395" />
-            <line x1="322" y1="720" x2="182" y2="395" />
-          </g>
-        </svg>
-      </div>
-    </div>
-
-    <!-- Full-Screen 2D Canvas for Hand-Inked Crumpled Garbage Ball & Falling Paper Scraps -->
-    <canvas id="poster-crumple-canvas" class="poster-crumple-canvas hidden" aria-hidden="true"></canvas>
-  </div><!-- /#xr-overlay -->
-
-  <div id="map-home-overlay" style="position:fixed;inset:0;z-index:9999;background:#f4eee2;display:none;">
-    <div id="map-boot-cover" aria-hidden="true" style="position:absolute;inset:0;z-index:2;background:#f4eee2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#141914;transition:opacity .22s ease;">
-      <div style="width:68px;height:68px;background:#ff4d1a;border:3px solid #141914;border-radius:6px;box-shadow:0 5px 0 #141914;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#fff;">B</div>
-      <div style="padding:4px 10px;background:#f4b400;border:2.5px solid #141914;border-radius:3px;box-shadow:0 3px 0 #141914;font-size:11px;font-weight:700;letter-spacing:.08em;">LOADING BIBO.RUN...</div>
-    </div>
-    <iframe id="map-home-frame" title="bibo.run World Map" style="width:100%;height:100%;border:0;display:block;" allow="geolocation; web-share; clipboard-write"></iframe>
+    <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
+    <div id="loader-status" class="loader-label">Loading map…</div>
   </div>
   <script>
     (function () {
-      const params = new URLSearchParams(window.location.search);
-      const bypassMap = params.has('chapter') || params.has('trail') || params.get('play') === '1' || window.location.hash.includes('trail=');
-      let deferredMapInstall = null;
+      const root = document.getElementById("bibo-loader");
+      const fill = document.getElementById("loader-bar-fill");
+      const statusEl = document.getElementById("loader-status");
+      if (!root) return;
+      let done = false;
+      function dismiss() {
+        if (done) return;
+        done = true;
+        if (fill) fill.style.width = "100%";
+        root.classList.add("exiting");
+        setTimeout(() => root.remove(), 200);
+      }
+      setTimeout(dismiss, 3200);
+      window.__biboLoader = {
+        setStage(name, st) {
+          if (done) return;
+          if (name === "map" && st === "done") dismiss();
+          else if (name === "gps" && st === "done" && fill) fill.style.width = "65%";
+        },
+        setStatus(t) { if (!done && statusEl && t) statusEl.textContent = t; },
+        finish: dismiss,
+      };
+    })();
+  </script>
+
+  <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
+
+  <!-- Top HUD: social button + subtle version chip -->
+  <div class="top-bar">
+    <div class="top-group">
+      <button id="btn-open-social" class="hud-btn" type="button" aria-label="Open friends and messages">
+        <span id="online-dot" class="online-dot off"></span>
+        <span id="online-count">FRIENDS</span>
+        <span id="badge-total" class="badge hidden">0</span>
+      </button>
+    </div>
+    <div class="top-right-group">
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.112</span>
+    </div>
+  </div>
+
+  <!-- Social Drawer: Friends / Requests / Chat / Spam (Non-Friends Inbox) -->
+  <aside id="social-panel" class="social-panel hidden" aria-label="Friends and messages">
+    <div class="panel-tabs">
+      <button class="tab-btn active" type="button" data-tab="friends">FRIENDS</button>
+      <button class="tab-btn" type="button" data-tab="requests">REQ <span id="tab-badge-req" class="badge hidden">0</span></button>
+      <button class="tab-btn" type="button" data-tab="chat">CHAT <span id="tab-badge-chat" class="badge hidden">0</span></button>
+      <button class="tab-btn" type="button" data-tab="spam">SPAM <span id="tab-badge-spam" class="badge hidden">0</span></button>
+    </div>
+    <div class="panel-header">
+      <span id="panel-title">Friends</span>
+      <button id="btn-close-panel" class="mini-btn" type="button">✕</button>
+    </div>
+    <div id="panel-body" class="panel-body"></div>
+    <form id="chat-form" class="chat-form hidden">
+      <button id="chat-send-loc-btn" class="mini-btn gold chat-loc-btn hidden" type="button" title="Send focused location" aria-label="Send focused location">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
+          <circle cx="12" cy="11" r="2.2" />
+        </svg>
+      </button>
+      <input id="chat-input" class="chat-input" type="text" maxlength="400" placeholder="Write a message..." autocomplete="off" />
+      <button class="mini-btn primary" type="submit">SEND</button>
+    </form>
+  </aside>
+
+  <!-- Selected Player Popover -->
+  <div id="player-card" class="player-card hidden" role="dialog" aria-label="Player actions"></div>
+
+  <!-- Share Location Sheet -->
+  <div id="share-card" class="share-card hidden" role="dialog" aria-label="Share location with friends"></div>
+
+  <!-- Bottom-left Movie-Poster Avatar Button -->
+  <div class="avatar-dock">
+    <button id="name-chip" class="name-chip" type="button" title="Tap to rename">Player</button>
+    <button id="avatar-btn" class="avatar-btn" type="button" aria-label="Change profile picture">
+      <img id="avatar-img" src="./assets/art/bibo-app-icon.jpg" alt="Profile picture" />
+      <span class="avatar-edit-dot" aria-hidden="true">+</span>
+    </button>
+    <input id="avatar-input" type="file" accept="image/*" hidden />
+  </div>
+
+  <!-- Main Middle Button: Find Highest Peak in 5 km & A* Closest Route -->
+  <div id="find-peak-dock" class="find-peak-dock">
+    <button id="btn-find-peak" class="find-peak-btn" type="button" aria-label="Find highest peak within 5 km and closest A* route">
+      <span class="find-peak-main">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z" />
+        </svg>
+        <span id="find-peak-title" class="find-peak-title">FIND PEAK</span>
+      </span>
+      <span id="find-peak-sub" class="find-peak-sub">HIGHEST IN 5 KM</span>
+    </button>
+    <button id="btn-clear-peak-route" class="find-peak-clear hidden" type="button" aria-label="Clear peak route" title="Clear route">✕</button>
+  </div>
+
+  <!-- Bottom-right Dock: Install App + Share + GPS Relocator -->
+  <div class="action-dock">
+    <button id="install-app-btn" class="install-app-btn" type="button" aria-label="Install bibo.run app">＋ INSTALL APP</button>
+    <div class="action-row">
+      <button id="share-loc-btn" class="share-btn" type="button" aria-label="Share player location with friends" title="Share player location">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.7" y1="10.6" x2="15.3" y2="6.4" />
+          <line x1="8.7" y1="13.4" x2="15.3" y2="17.6" />
+        </svg>
+        <span id="share-btn-label">SHARE</span>
+      </button>
+      <button id="gps-locate-btn" class="gps-btn" type="button" aria-label="Recenter on my GPS location" title="My location">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <line x1="12" y1="2" x2="12" y2="6" />
+          <line x1="12" y1="18" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="6" y2="12" />
+          <line x1="18" y1="12" x2="22" y2="12" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import {
+      findHighestPeakInArea,
+      formatElevationM,
+      formatPeakDistance,
+    } from './js/peak-finder.js?v=112';
+    import { findClosestRouteAStar } from './js/astar-router.js?v=112';
+
+    const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
+    const AVATAR_BUCKET = 'bibo-avatars';
+    // Tier 1 + Tier 3 Real-Device Anti-Bot Gate:
+    // After enabling Anonymous Auth, running 008_map_real_device_gate.sql, and deploying
+    // `verify-map-device`, paste your free Cloudflare Turnstile Site Key below (or set
+    // STRICT_REAL_DEVICE_GATE = true) to enforce private-channel hardware/human gating.
+    const TURNSTILE_SITE_KEY = '0x4AAAAAAG63Lkdf_hlMa3Wf';
+    const STRICT_REAL_DEVICE_GATE = Boolean(TURNSTILE_SITE_KEY);
+    const REALTIME_CHANNEL = STRICT_REAL_DEVICE_GATE ? 'bibo-world-map-v2' : 'bibo-world-map-v1';
+    const VERIFY_DEVICE_FN_URL = `${SUPABASE_URL}/functions/v1/verify-map-device`;
+
+    const STORE = {
+      id: 'bibo_player_id_v1',
+      name: 'bibo_player_name_v1',
+      avatar: 'bibo_map_avatar_url_v1',
+      social: 'bibo_map_social_v1',
+      lastGps: 'bibo_last_gps_v1',
+    };
+    const DEFAULT_AVATAR = './assets/art/bibo-app-icon.jpg';
+
+    function genId() {
+      return crypto.randomUUID ? crypto.randomUUID() : `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function saveJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    }
+
+    function storageGet(key) {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }
+    function storageSet(key, val) {
+      try { localStorage.setItem(key, val); } catch {}
+    }
+
+    // Persistent player identity
+    let myId = storageGet(STORE.id);
+    if (!myId) {
+      myId = genId();
+      storageSet(STORE.id, myId);
+    }
+    let myName = storageGet(STORE.name) || `Walker-${myId.slice(0, 4).toUpperCase()}`;
+    let currentAvatarUrl = storageGet(STORE.avatar) || DEFAULT_AVATAR;
+
+    // Persistent social graph + messages + unread counts
+    const social = Object.assign(
+      {
+        friends: {},      // id -> { id, name, avatarUrl, lng, lat, lastSeen }
+        incoming: {},     // id -> { id, name, avatarUrl, ts }
+        outgoing: {},     // id -> { id, name, avatarUrl, ts }
+        blocked: {},      // id -> true
+        messages: {},     // peerId -> [{ id, from, to, text, ts }]
+        unreadChat: {},   // peerId -> count
+        unreadSpam: {},   // peerId -> count
+      },
+      loadJson(STORE.social, {})
+    );
+
+    function persistSocial() {
+      saveJson(STORE.social, social);
+    }
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // Embedded iframe bridge (index.html) & shared location deep-link params
+    const urlParams = new URLSearchParams(location.search);
+    const isEmbedded = urlParams.get('embed') === '1';
+
+    function parseInitialSharedLocation() {
+      const latRaw = urlParams.get('lat');
+      const lngRaw = urlParams.get('lng');
+      if (latRaw === null || lngRaw === null || latRaw === '' || lngRaw === '') return null;
+      const lat = Number(latRaw);
+      const lng = Number(lngRaw);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return null;
+      }
+      const label = (urlParams.get('label') || '').trim().slice(0, 48) || 'Shared Location';
+      const sharedBy = (urlParams.get('by') || '').trim().slice(0, 24) || null;
+      const focusKind = urlParams.get('focus') === 'player' ? 'player' : 'point';
+      return { lng, lat, label, sharedBy, focusKind };
+    }
+    const initialSharedLoc = parseInitialSharedLocation();
+
+    // Install App button
+    const installAppBtn = document.getElementById('install-app-btn');
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    let deferredInstallPrompt = null;
+
+    if (installAppBtn) {
+      if (isStandalone) installAppBtn.classList.add('hidden');
       window.addEventListener('beforeinstallprompt', (e) => {
-        deferredMapInstall = e;
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (!isStandalone) installAppBtn.classList.remove('hidden');
       });
       window.addEventListener('appinstalled', () => {
-        deferredMapInstall = null;
+        deferredInstallPrompt = null;
+        installAppBtn.classList.add('hidden');
+        showToast('Installed!');
       });
-      if (bypassMap) return;
-      const overlay = document.getElementById('map-home-overlay');
-      const frame = document.getElementById('map-home-frame');
-      const bootCover = document.getElementById('map-boot-cover');
-      if (!overlay || !frame) return;
-      const hideBootCover = () => {
-        if (!bootCover || bootCover.dataset.gone === '1') return;
-        bootCover.dataset.gone = '1';
-        bootCover.style.opacity = '0';
-        bootCover.style.pointerEvents = 'none';
-        setTimeout(() => { bootCover.style.display = 'none'; }, 240);
-      };
-      frame.addEventListener('load', () => setTimeout(hideBootCover, 180));
-      setTimeout(hideBootCover, 2200);
-      const mapParams = new URLSearchParams({ embed: '1', v: '111' });
-      for (const key of ['lat', 'lng', 'label', 'by', 'focus']) {
-        const val = params.get(key);
-        if (val !== null && val !== '') mapParams.set(key, val);
-      }
-      frame.src = `./map.html?${mapParams.toString()}`;
-      overlay.style.display = 'block';
-      const notifyMapVisibility = () => {
-        try {
-          frame.contentWindow?.postMessage({ type: 'bibo-visibility', hidden: document.hidden }, window.location.origin);
-        } catch {}
-      };
-      document.addEventListener('visibilitychange', notifyMapVisibility);
-      window.addEventListener('pagehide', (ev) => {
-        try {
-          frame.contentWindow?.postMessage({ type: 'bibo-pagehide', persisted: Boolean(ev.persisted) }, window.location.origin);
-        } catch {}
-      });
-      window.addEventListener('pageshow', notifyMapVisibility);
-      window.addEventListener('beforeunload', () => {
-        try {
-          frame.contentWindow?.postMessage({ type: 'bibo-pagehide', persisted: false }, window.location.origin);
-        } catch {}
-      });
-      window.addEventListener('message', async (e) => {
-        if (e.origin !== window.location.origin) return;
-        if (e.data && e.data.type === 'bibo-loader-ready') {
-          hideBootCover();
-        } else if (e.data && e.data.type === 'bibo-enter-ar') {
-          overlay.style.display = 'none';
-          frame.src = 'about:blank';
-        } else if (e.data && e.data.type === 'bibo-install-app') {
-          if (deferredMapInstall) {
-            const evt = deferredMapInstall;
-            deferredMapInstall = null;
-            evt.prompt();
-            try {
-              const choice = await evt.userChoice;
-              frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: choice?.outcome || 'dismissed' }, window.location.origin);
-            } catch {
-              frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: 'dismissed' }, window.location.origin);
-            }
-          } else {
-            frame.contentWindow?.postMessage({ type: 'bibo-install-result', outcome: 'unavailable' }, window.location.origin);
+      window.addEventListener('message', (e) => {
+        if (e.origin !== location.origin) return;
+        if (e.data?.type === 'bibo-install-result') {
+          if (e.data.outcome === 'accepted') {
+            installAppBtn.classList.add('hidden');
+            showToast('Installed!');
+          } else if (e.data.outcome === 'unavailable') {
+            showToast(isIOS ? 'Tap Share → Add to Home Screen' : 'Browser menu → Install app');
           }
         }
       });
-    })();
-  </script>
-  <script type="module" src="./js/app.js?v=96"></script>
-  <script type="module">
-    import { getPushState, subscribePush, unsubscribePush } from './js/push.js?v=1';
-    const btn = document.getElementById('btn-push-alerts');
-    if (btn) {
-      const sync = async () => {
-        const s = await getPushState();
-        if (s === 'subscribed') {
-          btn.textContent = 'ALERTS ✓';
-          btn.dataset.state = 'on';
-        } else if (s === 'denied') {
-          btn.textContent = 'BLOCKED';
-          btn.disabled = true;
-          btn.dataset.state = 'denied';
-        } else if (s === 'unsupported') {
-          btn.classList.add('hidden');
-        } else if (s === 'ios-install') {
-          btn.textContent = 'ALERTS';
-          btn.title = 'On iPhone/iPad, tap Share → Add to Home Screen first';
-          btn.dataset.state = 'ios-install';
-        } else {
-          btn.textContent = 'ALERTS';
-          btn.dataset.state = 'off';
-        }
-      };
-      sync();
-      btn.addEventListener('click', async () => {
-        if (btn.dataset.state === 'on') {
-          await unsubscribePush();
-          await sync();
+      installAppBtn.addEventListener('click', async () => {
+        if (isEmbedded) {
+          window.parent.postMessage({ type: 'bibo-install-app' }, location.origin);
           return;
         }
-        btn.disabled = true;
-        btn.textContent = '...';
-        const res = await subscribePush();
-        btn.disabled = false;
-        if (!res.ok) {
-          alert(res.error || 'Could not enable alerts.');
+        if (deferredInstallPrompt) {
+          const promptEvt = deferredInstallPrompt;
+          deferredInstallPrompt = null;
+          promptEvt.prompt();
+          try {
+            const { outcome } = await promptEvt.userChoice;
+            if (outcome === 'accepted') {
+              installAppBtn.classList.add('hidden');
+              showToast('Installed!');
+            }
+          } catch {}
+          return;
         }
-        await sync();
+        showToast(isIOS ? 'Tap Share → Add to Home Screen' : 'Browser menu → Install app');
+      });
+    }
+
+    // Profile name + avatar UI
+    const nameChip = document.getElementById('name-chip');
+    const avatarImg = document.getElementById('avatar-img');
+    const avatarBtn = document.getElementById('avatar-btn');
+    const avatarInput = document.getElementById('avatar-input');
+    nameChip.textContent = myName;
+    avatarImg.src = currentAvatarUrl;
+
+    let userMarker = null;
+    let userPinEl = null;
+    let userPinImg = null;
+    let userPinLabel = null;
+    const savedLastGps = loadJson(STORE.lastGps, null);
+    let myLngLat =
+      Array.isArray(savedLastGps) &&
+      savedLastGps.length === 2 &&
+      Number.isFinite(Number(savedLastGps[0])) &&
+      Number.isFinite(Number(savedLastGps[1]))
+        ? [Number(savedLastGps[0]), Number(savedLastGps[1])]
+        : [139.7671, 35.6812];
+    let lastRealGpsLngLat = null;
+    let hasRealGps = false;
+    let mapLoaded = false;
+    let initialGpsCentered = false;
+    let lastGpsAccuracy = 30;
+    let authAccessToken = null;
+    let deviceVerifiedUntil = 0;
+    let verifyInFlight = null;
+    let lastServerHeartbeatAt = 0;
+    let lastServerFix = null;
+
+    function isAutomatedBrowser() {
+      try {
+        return Boolean(navigator.webdriver);
+      } catch {
+        return false;
+      }
+    }
+
+    function isValidLocalGps(lng, lat, accuracy = 30) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+      if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
+      if (Math.abs(lat - 35.6812) < 0.000001 && Math.abs(lng - 139.7671) < 0.000001) return false;
+      if (Number.isInteger(lat) && Number.isInteger(lng)) return false;
+      const acc = Number(accuracy);
+      if (Number.isFinite(acc) && (acc <= 0 || acc > 1000)) return false;
+      return true;
+    }
+
+    function isValidRealGps(lng, lat, accuracy = 30) {
+      if (!isValidLocalGps(lng, lat, accuracy)) return false;
+      const acc = Number(accuracy);
+      if (Number.isFinite(acc) && acc > 250) return false;
+      return true;
+    }
+
+    function isDeviceVerified() {
+      if (!STRICT_REAL_DEVICE_GATE) return true;
+      return Boolean(authAccessToken && deviceVerifiedUntil > Date.now());
+    }
+
+    function canSpawnBibo() {
+      return hasRealGps && !isAutomatedBrowser() && isDeviceVerified();
+    }
+
+    // Focus state: 'self' (your player), 'peer' (another player), or 'point' (dropped/shared map point)
+    let focusState = { type: 'self' };
+    let pointMarker = null;
+    let pointPinLabelEl = null;
+    let shareCardOpen = false;
+    let shareCardCoordsEl = null;
+
+    function updateMyUI() {
+      nameChip.textContent = myName;
+      avatarImg.src = currentAvatarUrl;
+      if (userPinImg) userPinImg.src = currentAvatarUrl;
+      if (userPinLabel) userPinLabel.textContent = `${myName} (You)`;
+    }
+
+    nameChip.addEventListener('click', () => {
+      const next = prompt('Enter your map name (max 24 chars):', myName);
+      if (next === null) return;
+      const cleaned = next.trim().slice(0, 24);
+      if (!cleaned) return;
+      myName = cleaned;
+      localStorage.setItem(STORE.name, myName);
+      updateMyUI();
+      trackPresence();
+      showToast(`Name: ${myName}`);
+    });
+
+    async function cropToSquareJpeg(file, size = 256) {
+      const bitmap = await createImageBitmap(file);
+      const side = Math.min(bitmap.width, bitmap.height);
+      const sx = (bitmap.width - side) / 2;
+      const sy = (bitmap.height - side) / 2;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
+      bitmap.close?.();
+      return await new Promise((resolve, reject) => {
+        c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode image'))), 'image/jpeg', 0.84);
+      });
+    }
+
+    avatarBtn.addEventListener('click', () => avatarInput.click());
+    avatarInput.addEventListener('change', async () => {
+      const file = avatarInput.files?.[0];
+      avatarInput.value = '';
+      if (!file) return;
+      showToast('Uploading...');
+      try {
+        const blob = await cropToSquareJpeg(file, 256);
+        const filename = `${genId()}.jpg`;
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${AVATAR_BUCKET}/${filename}`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'image/jpeg',
+          },
+          body: blob,
+        });
+        if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+        currentAvatarUrl = `${SUPABASE_URL}/storage/v1/object/public/${AVATAR_BUCKET}/${filename}`;
+        localStorage.setItem(STORE.avatar, currentAvatarUrl);
+        updateMyUI();
+        trackPresence();
+        showToast('Saved!');
+      } catch (err) {
+        showToast(err?.message || 'Upload failed.');
+      }
+    });
+
+    // Clean standard MapLibre + OpenFreeMap map (no custom CSS filter/overlay)
+    window.__biboLoader?.setStage('map', 'active', 'LOADING WORLD TILES...');
+    const map = new maplibregl.Map({
+      container: 'world-map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: initialSharedLoc ? [initialSharedLoc.lng, initialSharedLoc.lat] : myLngLat,
+      zoom: initialSharedLoc ? 16 : 14,
+      pitch: 0,
+      bearing: 0,
+      attributionControl: true,
+    });
+
+    function haversineM(a, b) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(b[1] - a[1]);
+      const dLng = toRad(b[0] - a[0]);
+      const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    }
+
+    function formatDist(m) {
+      return m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`;
+    }
+
+    function formatCoords(lng, lat) {
+      return `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
+    }
+
+    function formatTime(ts) {
+      try {
+        return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      } catch {
+        return '';
+      }
+    }
+
+    function placeUserPin(lng, lat) {
+      myLngLat = [lng, lat];
+      if (!userMarker) {
+        const el = document.createElement('div');
+        el.className = 'sq-pin user';
+        userPinEl = el;
+        userPinLabel = document.createElement('span');
+        userPinLabel.className = 'pin-label';
+        userPinLabel.textContent = `${myName} (You)`;
+        userPinImg = document.createElement('img');
+        userPinImg.src = currentAvatarUrl;
+        userPinImg.alt = 'You';
+        el.appendChild(userPinLabel);
+        el.appendChild(userPinImg);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          focusSelf({ fly: true, announce: true });
+        });
+        userMarker = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(map);
+      } else {
+        userMarker.setLngLat([lng, lat]);
+      }
+      syncFocusVisuals();
+      refreshShareCardCoords();
+    }
+
+    // Live peer registry & markers
+    const peers = new Map();       // peerId -> { id, name, avatarUrl, lng, lat, ts }
+    const peerMarkers = new Map(); // peerId -> { marker, el, img, label }
+    let selectedPeerId = null;
+    let activeTab = 'friends';     // 'friends' | 'requests' | 'chat' | 'spam'
+    let activeChatPeerId = null;   // currently open conversation partner
+    let panelOpen = false;
+    let channelConnected = false;
+
+    function isFriend(id) {
+      return Boolean(social.friends[id]);
+    }
+    function getPeerProfile(id) {
+      const live = peers.get(id);
+      if (live) return live;
+      if (social.friends[id]) return social.friends[id];
+      if (social.incoming[id]) return social.incoming[id];
+      if (social.outgoing[id]) return social.outgoing[id];
+      return { id, name: `Walker-${String(id).slice(0, 4).toUpperCase()}`, avatarUrl: DEFAULT_AVATAR };
+    }
+
+    function syncPeerMarkers() {
+      const activeIds = new Set();
+      for (const [id, p] of peers.entries()) {
+        if (id === myId || social.blocked[id]) continue;
+        if (!Number.isFinite(p.lng) || !Number.isFinite(p.lat)) continue;
+        activeIds.add(id);
+
+        let entry = peerMarkers.get(id);
+        if (!entry) {
+          const el = document.createElement('div');
+          el.className = 'sq-pin';
+          const label = document.createElement('span');
+          label.className = 'pin-label';
+          const dot = document.createElement('span');
+          dot.className = 'pin-dot';
+          const img = document.createElement('img');
+          img.alt = p.name;
+          el.appendChild(label);
+          el.appendChild(dot);
+          el.appendChild(img);
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openPlayerCard(id);
+          });
+          const marker = new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map);
+          entry = { marker, el, img, label };
+          peerMarkers.set(id, entry);
+        }
+        entry.el.classList.toggle('friend', isFriend(id));
+        entry.img.src = p.avatarUrl || DEFAULT_AVATAR;
+        entry.label.textContent = p.name || 'Walker';
+        entry.marker.setLngLat([p.lng, p.lat]);
+      }
+
+      for (const [id, entry] of peerMarkers.entries()) {
+        if (!activeIds.has(id)) {
+          entry.marker.remove();
+          peerMarkers.delete(id);
+        }
+      }
+
+      document.getElementById('online-dot').classList.toggle('off', !channelConnected);
+      syncFocusVisuals();
+      refreshShareCardCoords();
+    }
+
+    // Supabase Realtime Multiplayer Channel + single-active-session + real-device gate
+    const tabId = genId();
+    let parentHidden = false;
+    let yieldedToOtherTab = false;
+    let pageUnloading = false;
+    let geoWatchId = null;
+    let lastGeoBroadcast = 0;
+    let channel = null;
+    let channelJoinedVerified = false;
+
+    function isPageActive() {
+      return !pageUnloading && !document.hidden && !parentHidden && !yieldedToOtherTab;
+    }
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      realtime: { params: { eventsPerSecond: 5 } },
+    });
+
+    // Cloudflare Turnstile (invisible by default; auto-loaded only when TURNSTILE_SITE_KEY is set)
+    let turnstileLoadPromise = null;
+    let turnstileWidgetId = null;
+    let turnstileResolve = null;
+    let turnstileReject = null;
+
+    function loadTurnstileScript() {
+      if (window.turnstile) return Promise.resolve(window.turnstile);
+      if (turnstileLoadPromise) return turnstileLoadPromise;
+      turnstileLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile failed to load')));
+        s.onerror = () => reject(new Error('Turnstile script blocked'));
+        document.head.appendChild(s);
+      });
+      return turnstileLoadPromise;
+    }
+
+    async function getFreshTurnstileToken() {
+      if (!TURNSTILE_SITE_KEY) return '';
+      const ts = await loadTurnstileScript();
+      const slot = document.getElementById('turnstile-slot');
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          turnstileResolve = null;
+          turnstileReject = null;
+          reject(new Error('Device check timed out'));
+        }, 15000);
+        turnstileResolve = (tok) => {
+          clearTimeout(timer);
+          turnstileResolve = null;
+          turnstileReject = null;
+          resolve(tok);
+        };
+        turnstileReject = (err) => {
+          clearTimeout(timer);
+          turnstileResolve = null;
+          turnstileReject = null;
+          reject(err);
+        };
+        if (turnstileWidgetId === null) {
+          turnstileWidgetId = ts.render(slot, {
+            sitekey: TURNSTILE_SITE_KEY,
+            execution: 'execute',
+            appearance: 'interaction-only',
+            callback: (token) => turnstileResolve?.(token),
+            'error-callback': () => turnstileReject?.(new Error('Device check failed')),
+            'expired-callback': () => turnstileReject?.(new Error('Device check expired')),
+          });
+        } else {
+          ts.reset(turnstileWidgetId);
+        }
+        ts.execute(turnstileWidgetId);
+      });
+    }
+
+    let authInFlight = null;
+    async function ensureAuthSession() {
+      if (authInFlight) return authInFlight;
+      authInFlight = (async () => {
+        try {
+          const { data: existing } = await supabase.auth.getSession();
+          let session = existing?.session || null;
+          if (!session) {
+            const { data, error } = await supabase.auth.signInAnonymously();
+            if (error || !data?.session) {
+              throw new Error(error?.message || 'Could not authenticate device');
+            }
+            session = data.session;
+          }
+          authAccessToken = session.access_token;
+          if (session.user?.id && session.user.id !== myId) {
+            myId = session.user.id;
+            storageSet(STORE.id, myId);
+            if (!storageGet(STORE.name)) {
+              myName = `Walker-${myId.slice(0, 4).toUpperCase()}`;
+              updateMyUI();
+            }
+          }
+          try {
+            await supabase.realtime.setAuth(authAccessToken);
+          } catch {}
+          return session;
+        } finally {
+          authInFlight = null;
+        }
+      })();
+      return authInFlight;
+    }
+
+    async function callVerifyDevice(payload, { keepalive = false } = {}) {
+      if (!authAccessToken) return { ok: false, error: 'Not authenticated' };
+      const res = await fetch(VERIFY_DEVICE_FN_URL, {
+        method: 'POST',
+        keepalive,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${authAccessToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      let data = {};
+      try { data = await res.json(); } catch {}
+      return { status: res.status, ...data };
+    }
+
+    async function verifyRealDeviceForSpawn(lng, lat, accuracy, { announce = false } = {}) {
+      if (!STRICT_REAL_DEVICE_GATE) return true;
+      if (isAutomatedBrowser()) {
+        if (announce) showToast('Automated browsers cannot spawn');
+        return false;
+      }
+      if (verifyInFlight) return verifyInFlight;
+      verifyInFlight = (async () => {
+        try {
+          // Run Supabase auth and Cloudflare Turnstile token acquisition in parallel
+          const [, turnstileToken] = await Promise.all([
+            ensureAuthSession(),
+            TURNSTILE_SITE_KEY ? getFreshTurnstileToken() : Promise.resolve(''),
+          ]);
+          const res = await callVerifyDevice({
+            action: 'verify',
+            turnstileToken,
+            lat,
+            lng,
+            accuracy,
+          });
+          if (!res.ok) {
+            deviceVerifiedUntil = 0;
+            window.__biboLoader?.setStage('live', 'skip');
+            if (announce || res.status === 403 || res.status === 429) {
+              showToast(res.error || 'Device verification failed');
+            }
+            return false;
+          }
+          deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
+          lastServerHeartbeatAt = Date.now();
+          lastServerFix = [lng, lat];
+          // Re-join private channel after verification so Realtime RLS grants write/presence perms
+          if (!channel || !channelJoinedVerified) {
+            await reconnectRealtimeChannel();
+          }
+          window.__biboLoader?.setStage('live', 'done');
+          return true;
+        } catch (err) {
+          deviceVerifiedUntil = 0;
+          window.__biboLoader?.setStage('live', 'skip');
+          if (announce) showToast(err?.message || 'Verification failed');
+          return false;
+        } finally {
+          verifyInFlight = null;
+        }
+      })();
+      return verifyInFlight;
+    }
+
+    async function maybeSendDeviceHeartbeat(lng, lat, accuracy) {
+      if (!STRICT_REAL_DEVICE_GATE || !isDeviceVerified() || !isPageActive()) return;
+      const now = Date.now();
+      const movedM = lastServerFix ? haversineM(lastServerFix, [lng, lat]) : Infinity;
+      const expiringSoon = deviceVerifiedUntil - now < 5 * 60 * 1000;
+      if (now - lastServerHeartbeatAt < 180_000 && movedM < 150 && !expiringSoon) return;
+      lastServerHeartbeatAt = now;
+      const res = await callVerifyDevice({ action: 'heartbeat', lat, lng, accuracy });
+      if (res.ok) {
+        deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
+        lastServerFix = [lng, lat];
+      } else if (res.code === 'reverify_required') {
+        deviceVerifiedUntil = 0;
+        await verifyRealDeviceForSpawn(lng, lat, accuracy);
+      } else if (res.status === 403 || res.status === 422) {
+        deviceVerifiedUntil = 0;
+        untrackPresence();
+        showToast(res.error || 'Location check failed');
+      }
+    }
+
+    function sendDeviceLeave() {
+      if (!STRICT_REAL_DEVICE_GATE || !authAccessToken) return;
+      deviceVerifiedUntil = 0;
+      callVerifyDevice({ action: 'leave' }, { keepalive: true }).catch(() => {});
+    }
+
+    async function trackPresence() {
+      if (!channel || !channelConnected || !isPageActive() || !canSpawnBibo()) return;
+      try {
+        await channel.track({
+          id: myId,
+          name: myName.slice(0, 24),
+          avatarUrl: currentAvatarUrl,
+          lng: myLngLat[0],
+          lat: myLngLat[1],
+          ts: Date.now(),
+        });
+      } catch {}
+    }
+
+    function untrackPresence() {
+      if (!channel || !channelConnected) return;
+      try {
+        const res = channel.untrack();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {}
+    }
+
+    function stopGeoWatch() {
+      if (geoWatchId !== null && navigator.geolocation?.clearWatch) {
+        try { navigator.geolocation.clearWatch(geoWatchId); } catch {}
+        geoWatchId = null;
+      }
+    }
+
+    function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = false } = {}) {
+      const { longitude: lng, latitude: lat, accuracy } = pos.coords;
+      const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
+      if (!isValidLocalGps(lng, lat, acc)) {
+        if (!fromWatch && !hasRealGps) {
+          window.__biboLoader?.setStage('gps', 'skip');
+          if (announce) showToast('Waiting for accurate GPS fix...');
+          syncPeerMarkers();
+        }
+        return false;
+      }
+
+      const firstFix = !hasRealGps;
+      hasRealGps = true;
+      lastRealGpsLngLat = [lng, lat];
+      lastGpsAccuracy = acc;
+      saveJson(STORE.lastGps, [lng, lat]);
+
+      // Mark user's own local pin immediately without waiting on Turnstile or Realtime reconnect
+      placeUserPin(lng, lat);
+      refreshAreaHighestPeak(lng, lat);
+      window.__biboLoader?.setStage(
+        'gps',
+        'done',
+        STRICT_REAL_DEVICE_GATE && !isDeviceVerified() ? 'CONNECTING LIVE MAP...' : 'MAP READY!'
+      );
+
+      if (fly || (firstFix && !initialSharedLoc && !initialGpsCentered)) {
+        initialGpsCentered = true;
+        if (!mapLoaded) {
+          map.jumpTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0 });
+        } else {
+          map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, speed: 1.8 });
+        }
+      }
+
+      if (announce) showToast('Located!');
+      if (!isPageActive() || isAutomatedBrowser()) return true;
+
+      // Multiplayer broadcast & server verification stay strictly gated on real GPS (<=250m)
+      if (!isValidRealGps(lng, lat, acc)) return true;
+
+      if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
+        verifyRealDeviceForSpawn(lng, lat, acc, { announce }).then((ok) => {
+          if (!ok) {
+            syncPeerMarkers();
+            return;
+          }
+          syncPeerMarkers();
+          trackPresence();
+        });
+        return true;
+      }
+
+      maybeSendDeviceHeartbeat(lng, lat, acc);
+      const now = Date.now();
+      if (!fromWatch || now - lastGeoBroadcast > 3000) {
+        lastGeoBroadcast = now;
+        syncPeerMarkers();
+        trackPresence();
+      }
+      return true;
+    }
+
+    function startGeoWatch() {
+      if (!navigator.geolocation?.watchPosition || geoWatchId !== null || !isPageActive()) return;
+      geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          applyGpsPosition(pos, { fly: false, announce: false, fromWatch: true });
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+    }
+
+    let tabBus = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        tabBus = new BroadcastChannel('bibo-map-tab-v1');
+      }
+    } catch {}
+
+    function pauseSession({ unload = false } = {}) {
+      if (unload) pageUnloading = true;
+      stopGeoWatch();
+      untrackPresence();
+      if (STRICT_REAL_DEVICE_GATE) sendDeviceLeave();
+      if (unload) {
+        try { tabBus?.postMessage({ type: 'release', tabId }); } catch {}
+        try {
+          const rm = channel ? supabase.removeChannel?.(channel) : null;
+          if (rm && typeof rm.catch === 'function') rm.catch(() => {});
+        } catch {}
+      }
+    }
+
+    async function resumeSession({ claim = true } = {}) {
+      pageUnloading = false;
+      if (document.hidden || parentHidden) return;
+      if (claim) {
+        yieldedToOtherTab = false;
+        try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+      }
+      if (!isPageActive()) return;
+      startGeoWatch();
+      if (STRICT_REAL_DEVICE_GATE && hasRealGps && !isDeviceVerified()) {
+        const ok = await verifyRealDeviceForSpawn(myLngLat[0], myLngLat[1], lastGpsAccuracy);
+        if (!ok) return;
+      }
+      trackPresence();
+    }
+
+    if (tabBus) {
+      tabBus.addEventListener('message', (e) => {
+        const d = e.data;
+        if (!d || d.tabId === tabId) return;
+        if (d.type === 'claim') {
+          yieldedToOtherTab = true;
+          stopGeoWatch();
+          untrackPresence();
+          if (d.playerId && d.playerId !== myId) {
+            myId = String(d.playerId);
+            peers.delete(myId);
+            syncPeerMarkers();
+          }
+        } else if (d.type === 'release') {
+          if (!document.hidden && !parentHidden && !pageUnloading) {
+            resumeSession({ claim: true });
+          }
+        }
+      });
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORE.id && e.newValue && e.newValue !== myId) {
+        myId = e.newValue;
+        peers.delete(myId);
+        syncPeerMarkers();
+        if (isPageActive()) trackPresence();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseSession({ unload: false });
+      else resumeSession({ claim: true });
+    });
+    window.addEventListener('focus', () => {
+      if (!document.hidden && !parentHidden && yieldedToOtherTab) {
+        resumeSession({ claim: true });
+      }
+    });
+    window.addEventListener('pagehide', (e) => pauseSession({ unload: !e.persisted }));
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted || !document.hidden) resumeSession({ claim: true });
+    });
+    window.addEventListener('beforeunload', () => pauseSession({ unload: true }));
+    document.addEventListener('freeze', () => pauseSession({ unload: false }));
+    document.addEventListener('resume', () => resumeSession({ claim: true }));
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin) return;
+      if (e.data?.type === 'bibo-visibility') {
+        parentHidden = Boolean(e.data.hidden);
+        if (parentHidden) pauseSession({ unload: false });
+        else resumeSession({ claim: true });
+      } else if (e.data?.type === 'bibo-pagehide') {
+        pauseSession({ unload: !e.data.persisted });
+      }
+    });
+
+    function sendSignal(event, payload) {
+      if (!channel || !channelConnected || !canSpawnBibo()) {
+        showToast(!hasRealGps ? 'Enable GPS first' : 'Reconnecting...');
+        return false;
+      }
+      channel.send({ type: 'broadcast', event, payload }).catch(() => {});
+      return true;
+    }
+
+    function recordMessage(peerId, msg) {
+      if (!Array.isArray(social.messages[peerId])) social.messages[peerId] = [];
+      if (social.messages[peerId].some((m) => m.id === msg.id)) return;
+      social.messages[peerId].push(msg);
+      if (social.messages[peerId].length > 100) {
+        social.messages[peerId] = social.messages[peerId].slice(-100);
+      }
+      persistSocial();
+    }
+
+    function sendFriendRequest(targetId) {
+      if (!targetId || targetId === myId || isFriend(targetId) || social.blocked[targetId]) return;
+      const p = getPeerProfile(targetId);
+      social.outgoing[targetId] = { id: targetId, name: p.name, avatarUrl: p.avatarUrl, ts: Date.now() };
+      persistSocial();
+      sendSignal('friend_request', {
+        to: targetId,
+        from: myId,
+        name: myName,
+        avatarUrl: currentAvatarUrl,
+        ts: Date.now(),
+      });
+      showToast(`Request sent to ${p.name}`);
+      updateBadges();
+      if (selectedPeerId === targetId) openPlayerCard(targetId);
+      if (panelOpen) renderPanel();
+    }
+
+    function acceptFriend(peerId) {
+      const p = getPeerProfile(peerId);
+      delete social.incoming[peerId];
+      delete social.outgoing[peerId];
+      delete social.blocked[peerId];
+      // Move any unread spam count from this newly accepted friend into chat
+      if (social.unreadSpam[peerId]) {
+        social.unreadChat[peerId] = (social.unreadChat[peerId] || 0) + social.unreadSpam[peerId];
+        delete social.unreadSpam[peerId];
+      }
+      social.friends[peerId] = {
+        id: peerId,
+        name: p.name,
+        avatarUrl: p.avatarUrl,
+        lng: p.lng ?? null,
+        lat: p.lat ?? null,
+        lastSeen: Date.now(),
+      };
+      persistSocial();
+      sendSignal('friend_accept', {
+        to: peerId,
+        from: myId,
+        name: myName,
+        avatarUrl: currentAvatarUrl,
+        ts: Date.now(),
+      });
+      showToast(`${p.name} added!`);
+      syncPeerMarkers();
+      updateBadges();
+      if (selectedPeerId === peerId) openPlayerCard(peerId);
+      if (panelOpen) renderPanel();
+    }
+
+    function declineRequest(peerId) {
+      delete social.incoming[peerId];
+      persistSocial();
+      updateBadges();
+      if (selectedPeerId === peerId) openPlayerCard(peerId);
+      if (panelOpen) renderPanel();
+    }
+
+    function removeFriend(peerId) {
+      delete social.friends[peerId];
+      delete social.unreadChat[peerId];
+      persistSocial();
+      syncPeerMarkers();
+      updateBadges();
+      if (selectedPeerId === peerId) openPlayerCard(peerId);
+      if (panelOpen) renderPanel();
+      showToast('Friend removed');
+    }
+
+    function blockPlayer(peerId) {
+      social.blocked[peerId] = true;
+      delete social.friends[peerId];
+      delete social.incoming[peerId];
+      delete social.outgoing[peerId];
+      delete social.messages[peerId];
+      delete social.unreadChat[peerId];
+      delete social.unreadSpam[peerId];
+      if (activeChatPeerId === peerId) activeChatPeerId = null;
+      if (selectedPeerId === peerId) closePlayerCard();
+      if (focusState.type === 'peer' && focusState.peerId === peerId) {
+        closeShareCard();
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
+      persistSocial();
+      syncPeerMarkers();
+      updateBadges();
+      if (panelOpen) renderPanel();
+      showToast('Blocked');
+    }
+
+    // Client-side mirror of Supabase anti-spam rules for Realtime broadcast
+    const spamTracker = {
+      sentTimestamps: [],       // ms timestamps of outgoing messages
+      sentHashes: [],           // { hash, to, ts }
+      reqTimestamps: [],        // ms timestamps of outgoing friend requests
+      strangerPeers: {},        // peerId -> count sent before reply
+      receivedHashes: new Map() // `${fromId}:${text}` -> lastMs
+    };
+
+    function clientSpamScore(text) {
+      const norm = String(text || '').trim().toLowerCase();
+      let score = 0;
+      const urls = (norm.match(/(https?:\/\/|www\.)/g) || []).length;
+      if (urls > 0) score += Math.min(35, urls * 20);
+      if (/(bit\.ly|tinyurl\.com|t\.me\/|wa\.me\/|discord\.gg\/|goo\.gl|rb\.gy|shorturl\.at)/.test(norm)) score += 30;
+      if (/(free crypto|airdrop|seed phrase|claim prize|double your|guaranteed profit|whatsapp me|dm me for money|verify wallet|connect wallet|free robux|free sol)/.test(norm)) score += 40;
+      if (/(.)\1{6,}/.test(norm)) score += 15;
+      return Math.min(100, score);
+    }
+
+    function sanitizeLocationPayload(loc) {
+      if (!loc || typeof loc !== 'object') return null;
+      const lng = Number(loc.lng);
+      const lat = Number(loc.lat);
+      if (!Number.isFinite(lng) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return null;
+      }
+      const label = String(loc.label || 'Shared Location').trim().slice(0, 60) || 'Shared Location';
+      const kind = loc.kind === 'player' ? 'player' : 'point';
+      const subjectName = typeof loc.subjectName === 'string' ? loc.subjectName.trim().slice(0, 24) : null;
+      return { lng, lat, label, kind, subjectName };
+    }
+
+    function sendMessageTo(peerId, rawText, opts = {}) {
+      const text = String(rawText || '').trim().slice(0, 400);
+      if (!text || !peerId || peerId === myId) return false;
+      const loc = opts.location ? sanitizeLocationPayload(opts.location) : null;
+      const now = Date.now();
+
+      // Sliding window: max 20 msgs/min
+      spamTracker.sentTimestamps = spamTracker.sentTimestamps.filter((t) => now - t < 60000);
+      if (spamTracker.sentTimestamps.length >= 20) {
+        showToast('Slow down: too many messages per minute');
+        return false;
+      }
+
+      // Stranger cap: max 2 messages until they reply or accept friend request
+      if (!isFriend(peerId)) {
+        const prevMsgs = social.messages[peerId] || [];
+        const hasReply = prevMsgs.some((m) => m.from === peerId);
+        const sentToThem = prevMsgs.filter((m) => m.from === myId && now - m.ts < 86400000).length;
+        if (!hasReply && sentToThem >= 2) {
+          showToast('Wait for reply or friend accept first');
+          return false;
+        }
+      }
+
+      // Copy-paste blast guard: same message to 2+ other people in 15 min
+      // (Exempts explicit location shares to accepted friends so users can share a spot with multiple friends)
+      const norm = text.toLowerCase();
+      spamTracker.sentHashes = spamTracker.sentHashes.filter((h) => now - h.ts < 900000);
+      if (!(loc && isFriend(peerId))) {
+        const dupTargets = new Set(spamTracker.sentHashes.filter((h) => h.hash === norm && h.to !== peerId).map((h) => h.to));
+        if (dupTargets.size >= 2) {
+          showToast('Duplicate spam blast blocked');
+          return false;
+        }
+        spamTracker.sentHashes.push({ hash: norm, to: peerId, ts: now });
+      }
+
+      spamTracker.sentTimestamps.push(now);
+
+      const msg = { id: genId(), from: myId, to: peerId, text, ts: now };
+      if (loc) msg.location = loc;
+      recordMessage(peerId, msg);
+      const payload = {
+        id: msg.id,
+        to: peerId,
+        from: myId,
+        name: myName,
+        avatarUrl: currentAvatarUrl,
+        text,
+        ts: msg.ts,
+      };
+      if (loc) payload.location = loc;
+      sendSignal('dm', payload);
+      if (panelOpen) renderPanel();
+      return true;
+    }
+
+    async function reportPlayer(targetId, reason = 'spam') {
+      if (!targetId || targetId === myId) return;
+      try {
+        await supabase.from('map_reports').insert({
+          reporter_id: myId,
+          target_id: targetId,
+          reason,
+        });
+      } catch {}
+      blockPlayer(targetId);
+      showToast('Reported & blocked');
+    }
+
+    async function reconnectRealtimeChannel() {
+      if (channel) {
+        channelConnected = false;
+        const prev = channel;
+        channel = null;
+        try {
+          await supabase.removeChannel?.(prev);
+        } catch {}
+      }
+      return connectRealtimeChannel();
+    }
+
+    // Wire Realtime events (uses private RLS-locked channel when STRICT_REAL_DEVICE_GATE is enabled)
+    function connectRealtimeChannel() {
+      if (channel) return channel;
+      channelJoinedVerified = isDeviceVerified();
+      const chCfg = {
+        presence: { key: myId },
+        broadcast: { self: false },
+      };
+      if (STRICT_REAL_DEVICE_GATE) chCfg.private = true;
+      channel = supabase.channel(REALTIME_CHANNEL, { config: chCfg });
+      channel
+        .on('presence', { event: 'sync' }, () => {
+          const state = channel.presenceState();
+          peers.clear();
+          for (const key of Object.keys(state)) {
+            if (key === myId) continue;
+            const list = state[key];
+            if (!Array.isArray(list) || !list.length) continue;
+            const latest = list[list.length - 1];
+            if (!latest || !latest.id || latest.id === myId) continue;
+            const p = {
+              id: String(latest.id),
+              name: String(latest.name || 'Walker').slice(0, 24),
+              avatarUrl: typeof latest.avatarUrl === 'string' ? latest.avatarUrl : DEFAULT_AVATAR,
+              lng: Number(latest.lng),
+              lat: Number(latest.lat),
+              ts: Number(latest.ts) || Date.now(),
+            };
+            peers.set(p.id, p);
+            if (social.friends[p.id]) {
+              social.friends[p.id] = { ...social.friends[p.id], name: p.name, avatarUrl: p.avatarUrl, lng: p.lng, lat: p.lat, lastSeen: Date.now() };
+            }
+          }
+          persistSocial();
+          syncPeerMarkers();
+          if (panelOpen && activeTab === 'friends') renderPanel();
+        })
+        .on('broadcast', { event: 'friend_request' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId] || isFriend(fromId)) return;
+          social.incoming[fromId] = {
+            id: fromId,
+            name: String(payload.name || 'Walker').slice(0, 24),
+            avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : DEFAULT_AVATAR,
+            ts: Number(payload.ts) || Date.now(),
+          };
+          persistSocial();
+          updateBadges();
+          showToast(`Friend request from ${social.incoming[fromId].name}`);
+          if (panelOpen && activeTab === 'requests') renderPanel();
+        })
+        .on('broadcast', { event: 'friend_accept' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId]) return;
+          delete social.outgoing[fromId];
+          delete social.incoming[fromId];
+          const live = peers.get(fromId);
+          social.friends[fromId] = {
+            id: fromId,
+            name: String(payload.name || live?.name || 'Walker').slice(0, 24),
+            avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : (live?.avatarUrl || DEFAULT_AVATAR),
+            lng: live?.lng ?? null,
+            lat: live?.lat ?? null,
+            lastSeen: Date.now(),
+          };
+          if (social.unreadSpam[fromId]) {
+            social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + social.unreadSpam[fromId];
+            delete social.unreadSpam[fromId];
+          }
+          persistSocial();
+          syncPeerMarkers();
+          updateBadges();
+          showToast(`${social.friends[fromId].name} accepted!`);
+          if (panelOpen) renderPanel();
+        })
+        .on('broadcast', { event: 'dm' }, ({ payload }) => {
+          if (!payload || payload.to !== myId || !payload.from || payload.from === myId) return;
+          const fromId = String(payload.from);
+          if (social.blocked[fromId]) return;
+          const text = String(payload.text || '').trim().slice(0, 400);
+          if (!text) return;
+
+          // Drop obvious spam floods / high-risk scam payloads on Realtime receive
+          const dupKey = `${fromId}:${text.toLowerCase()}`;
+          const prevSeen = spamTracker.receivedHashes.get(dupKey) || 0;
+          const now = Date.now();
+          if (now - prevSeen < 10000) return;
+          spamTracker.receivedHashes.set(dupKey, now);
+          const spamScore = clientSpamScore(text);
+          if (spamScore >= 60 && !isFriend(fromId)) {
+            return;
+          }
+
+          // Cache sender profile so Spam inbox shows name & avatar
+          if (!peers.has(fromId)) {
+            peers.set(fromId, {
+              id: fromId,
+              name: String(payload.name || 'Walker').slice(0, 24),
+              avatarUrl: typeof payload.avatarUrl === 'string' ? payload.avatarUrl : DEFAULT_AVATAR,
+              lng: NaN,
+              lat: NaN,
+              ts: Date.now(),
+            });
+          }
+          const loc = sanitizeLocationPayload(payload.location);
+          const msg = {
+            id: String(payload.id || genId()),
+            from: fromId,
+            to: myId,
+            text,
+            ts: Number(payload.ts) || Date.now(),
+          };
+          if (loc) msg.location = loc;
+          recordMessage(fromId, msg);
+
+          const friendMsg = isFriend(fromId) && spamScore < 30;
+          const viewingThisThread = panelOpen && activeChatPeerId === fromId && ((friendMsg && activeTab === 'chat') || (!friendMsg && activeTab === 'spam'));
+          if (!viewingThisThread) {
+            if (friendMsg) {
+              social.unreadChat[fromId] = (social.unreadChat[fromId] || 0) + 1;
+              showToast(`${payload.name || 'Friend'}: ${text.slice(0, 32)}`);
+            } else {
+              // Non-friend message goes straight into the Spam text box!
+              social.unreadSpam[fromId] = (social.unreadSpam[fromId] || 0) + 1;
+              showToast(`New spam message from ${payload.name || 'Stranger'}`);
+            }
+            persistSocial();
+          }
+          updateBadges();
+          if (panelOpen) renderPanel();
+        })
+        .subscribe(async (status) => {
+          channelConnected = status === 'SUBSCRIBED';
+          document.getElementById('online-dot').classList.toggle('off', !channelConnected);
+          if (channelConnected) {
+            if (!STRICT_REAL_DEVICE_GATE || channelJoinedVerified) {
+              window.__biboLoader?.setStage('live', 'done');
+            }
+            if (isPageActive()) {
+              try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+              await trackPresence();
+            }
+          }
+        });
+      return channel;
+    }
+
+    if (!STRICT_REAL_DEVICE_GATE) {
+      connectRealtimeChannel();
+    }
+
+    // Badges
+    function setBadge(id, count) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(count);
+      el.classList.toggle('hidden', count <= 0);
+    }
+    function updateBadges() {
+      const reqCount = Object.keys(social.incoming).length;
+      const chatCount = Object.values(social.unreadChat).reduce((a, b) => a + b, 0);
+      const spamCount = Object.values(social.unreadSpam).reduce((a, b) => a + b, 0);
+      const total = reqCount + chatCount + spamCount;
+      setBadge('badge-total', total);
+      setBadge('tab-badge-req', reqCount);
+      setBadge('tab-badge-chat', chatCount);
+      setBadge('tab-badge-spam', spamCount);
+    }
+
+    // Focus, Point Pin, Player Card, Main Find Peak Button + A* Route & Share Sheet
+    const playerCard = document.getElementById('player-card');
+    const shareCard = document.getElementById('share-card');
+    const shareLocBtn = document.getElementById('share-loc-btn');
+    const shareBtnLabel = document.getElementById('share-btn-label');
+    const findPeakBtn = document.getElementById('btn-find-peak');
+    const findPeakTitle = document.getElementById('find-peak-title');
+    const findPeakSub = document.getElementById('find-peak-sub');
+    const clearPeakRouteBtn = document.getElementById('btn-clear-peak-route');
+
+    const PEAK_ROUTE_SOURCE = 'bibo-peak-route';
+    const PEAK_RADIUS_SOURCE = 'bibo-peak-radius';
+    const PEAK_RADIUS_KM = 5;
+    const PEAK_RADIUS_M = PEAK_RADIUS_KM * 1000;
+    let areaHighestPeak = null;
+    let lastPeakQueryLngLat = null;
+    let peakQuerySeq = 0;
+    let activePeakOverlay = null;
+    let activePeakRoute = null;
+    let activePeakRouteOrigin = null;
+    let peakMarker = null;
+    let peakPinEl = null;
+    let peakPinLabelEl = null;
+    let peakRouteSeq = 0;
+    let findPeakBusy = false;
+    let pendingFindPeakAction = false;
+    let peakAnimSeq = 0;
+    let peakAnimStage = null; // null | 'user' | 'follow' | 'overview'
+    let peakAnimRaf = null;
+    let peakAnimTimer = null;
+    let peakAnimActiveArgs = null;
+
+    function buildCircleRingCoords(centerLngLat, radiusM, steps = 72) {
+      const [lng, lat] = centerLngLat;
+      const latRad = (lat * Math.PI) / 180;
+      const dLat = (radiusM / 6371000) * (180 / Math.PI);
+      const dLng = dLat / Math.max(0.15, Math.cos(latRad));
+      const ring = [];
+      for (let i = 0; i <= steps; i++) {
+        const theta = (i / steps) * Math.PI * 2;
+        ring.push([lng + Math.cos(theta) * dLng, lat + Math.sin(theta) * dLat]);
+      }
+      return ring;
+    }
+
+    function buildPeakRadiusGeoJson(startLngLat) {
+      if (!startLngLat) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { kind: 'radius' },
+            geometry: { type: 'Polygon', coordinates: [buildCircleRingCoords(startLngLat, PEAK_RADIUS_M)] },
+          },
+        ],
+      };
+    }
+
+    function buildPeakRouteGeoJson(route, startLngLat, goalLngLat) {
+      const features = [];
+      if (route?.coords?.length >= 2) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'road' },
+          geometry: { type: 'LineString', coordinates: route.coords },
+        });
+        if (route.startGapM > 45 && startLngLat) {
+          features.push({
+            type: 'Feature',
+            properties: { kind: 'approach' },
+            geometry: { type: 'LineString', coordinates: [startLngLat, route.coords[0]] },
+          });
+        }
+        if (route.endGapM > 45 && goalLngLat) {
+          features.push({
+            type: 'Feature',
+            properties: { kind: 'approach' },
+            geometry: {
+              type: 'LineString',
+              coordinates: [route.coords[route.coords.length - 1], goalLngLat],
+            },
+          });
+        }
+      } else if (startLngLat && goalLngLat) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'approach' },
+          geometry: { type: 'LineString', coordinates: [startLngLat, goalLngLat] },
+        });
+      }
+      return { type: 'FeatureCollection', features };
+    }
+
+    function ensurePeakRouteLayers() {
+      try {
+        if (!map.getSource?.(PEAK_RADIUS_SOURCE)) {
+          map.addSource?.(PEAK_RADIUS_SOURCE, {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          });
+        }
+        if (!map.getSource?.(PEAK_ROUTE_SOURCE)) {
+          map.addSource?.(PEAK_ROUTE_SOURCE, {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-radius-fill')) {
+          map.addLayer?.({
+            id: 'bibo-peak-radius-fill',
+            type: 'fill',
+            source: PEAK_RADIUS_SOURCE,
+            paint: { 'fill-color': '#f4b400', 'fill-opacity': 0.06 },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-radius-line')) {
+          map.addLayer?.({
+            id: 'bibo-peak-radius-line',
+            type: 'line',
+            source: PEAK_RADIUS_SOURCE,
+            paint: {
+              'line-color': '#141914',
+              'line-width': 2,
+              'line-opacity': 0.45,
+              'line-dasharray': [3, 3],
+            },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-route-casing')) {
+          map.addLayer?.({
+            id: 'bibo-peak-route-casing',
+            type: 'line',
+            source: PEAK_ROUTE_SOURCE,
+            filter: ['==', ['get', 'kind'], 'road'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#141914', 'line-width': 8 },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-route-line')) {
+          map.addLayer?.({
+            id: 'bibo-peak-route-line',
+            type: 'line',
+            source: PEAK_ROUTE_SOURCE,
+            filter: ['==', ['get', 'kind'], 'road'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#ff4d1a', 'line-width': 4.5 },
+          });
+        }
+        if (!map.getLayer?.('bibo-peak-route-approach')) {
+          map.addLayer?.({
+            id: 'bibo-peak-route-approach',
+            type: 'line',
+            source: PEAK_ROUTE_SOURCE,
+            filter: ['==', ['get', 'kind'], 'approach'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#141914',
+              'line-width': 3.5,
+              'line-dasharray': [2.2, 2.2],
+            },
+          });
+        }
+      } catch {}
+    }
+
+    function renderPeakRadiusOnMap(startLngLat) {
+      ensurePeakRouteLayers();
+      try {
+        const radSrc = map.getSource?.(PEAK_RADIUS_SOURCE);
+        if (radSrc?.setData) {
+          radSrc.setData(buildPeakRadiusGeoJson(startLngLat));
+        }
+      } catch {}
+    }
+
+    function renderPeakRouteOnMap(route, startLngLat, goalLngLat) {
+      ensurePeakRouteLayers();
+      renderPeakRadiusOnMap(startLngLat);
+      try {
+        const src = map.getSource?.(PEAK_ROUTE_SOURCE);
+        if (src?.setData) {
+          src.setData(buildPeakRouteGeoJson(route, startLngLat, goalLngLat));
+        }
+      } catch {}
+    }
+
+    function focusPeakSummit(peak, { fly = false } = {}) {
+      if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
+      clearPointPin({ resetFocus: false });
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      const displayName = peak.name || 'Area Peak';
+      const eleText = formatElevationM(peak.ele);
+      focusState = {
+        type: 'point',
+        lng: peak.lng,
+        lat: peak.lat,
+        label: `${displayName} (${eleText})`,
+        sharedBy: null,
+        source: 'peak',
+      };
+      syncFocusVisuals();
+      if (fly) map.flyTo({ center: [peak.lng, peak.lat], zoom: 14, speed: 1.5 });
+    }
+
+    function placePeakMarker(peak) {
+      if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
+      const displayName = peak.name || 'Area Peak';
+      const eleText = formatElevationM(peak.ele);
+      const labelText = `${displayName} (${eleText})`;
+      if (!peakMarker) {
+        const el = document.createElement('div');
+        el.className = 'peak-pin';
+        peakPinEl = el;
+        const inner = document.createElement('div');
+        inner.className = 'point-pin-inner';
+        peakPinLabelEl = document.createElement('span');
+        peakPinLabelEl.className = 'pin-label';
+        const head = document.createElement('div');
+        head.className = 'peak-pin-head';
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', '18');
+        svg.setAttribute('height', '18');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'currentColor');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', 'M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z');
+        svg.appendChild(path);
+        head.appendChild(svg);
+        const stem = document.createElement('span');
+        stem.className = 'point-pin-stem';
+        inner.append(peakPinLabelEl, head, stem);
+        el.appendChild(inner);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (activePeakOverlay) {
+            focusPeakSummit(activePeakOverlay, { fly: false });
+            showToast(`Selected peak: ${activePeakOverlay.name || 'Area Peak'}`);
+          }
+        });
+        peakMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([peak.lng, peak.lat])
+          .addTo(map);
+      } else {
+        peakMarker.setLngLat([peak.lng, peak.lat]);
+      }
+      if (peakPinLabelEl) peakPinLabelEl.textContent = labelText;
+    }
+
+    function buildPartialPeakRouteGeoJson(partialCoords) {
+      const features = [];
+      if (Array.isArray(partialCoords) && partialCoords.length >= 2) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'road' },
+          geometry: { type: 'LineString', coordinates: partialCoords },
+        });
+      }
+      return { type: 'FeatureCollection', features };
+    }
+
+    function renderPartialPeakRouteOnMap(partialCoords) {
+      ensurePeakRouteLayers();
+      try {
+        const src = map.getSource?.(PEAK_ROUTE_SOURCE);
+        if (src?.setData) {
+          src.setData(buildPartialPeakRouteGeoJson(partialCoords));
+        }
+      } catch {}
+    }
+
+    function cancelPeakCameraSequence({ finalize = true } = {}) {
+      const wasRunning = peakAnimStage !== null || peakAnimRaf !== null || peakAnimTimer !== null;
+      peakAnimSeq += 1;
+      if (peakAnimRaf !== null) {
+        try { cancelAnimationFrame(peakAnimRaf); } catch {}
+        peakAnimRaf = null;
+      }
+      if (peakAnimTimer !== null) {
+        clearTimeout(peakAnimTimer);
+        peakAnimTimer = null;
+      }
+      const args = peakAnimActiveArgs;
+      peakAnimActiveArgs = null;
+      peakAnimStage = null;
+      if (wasRunning && finalize && args && activePeakOverlay) {
+        placePeakMarker(args.peak);
+        renderPeakRouteOnMap(args.route, args.startLngLat, [args.peak.lng, args.peak.lat]);
+        renderFindPeakButton();
+        syncFocusVisuals();
+      }
+    }
+
+    function buildFollowPath(startLngLat, route, peak) {
+      const raw = [startLngLat];
+      if (route?.coords?.length >= 2) {
+        for (const pt of route.coords) raw.push(pt);
+      }
+      raw.push([peak.lng, peak.lat]);
+      const pts = [raw[0]];
+      const cumDist = [0];
+      let total = 0;
+      for (let i = 1; i < raw.length; i++) {
+        const prev = pts[pts.length - 1];
+        const cur = raw[i];
+        if (!Array.isArray(cur) || !Number.isFinite(cur[0]) || !Number.isFinite(cur[1])) continue;
+        const d = haversineM(prev, cur);
+        if (d < 8 && i < raw.length - 1) continue;
+        total += d;
+        pts.push(cur);
+        cumDist.push(total);
+      }
+      return { pts, cumDist, totalDist: total };
+    }
+
+    function sampleFollowPath(pathData, targetDist) {
+      const { pts, cumDist, totalDist } = pathData;
+      if (pts.length <= 1 || totalDist <= 0 || targetDist <= 0) {
+        return { pos: pts[0], partial: [pts[0]] };
+      }
+      if (targetDist >= totalDist) {
+        return { pos: pts[pts.length - 1], partial: pts.slice() };
+      }
+      let lo = 0;
+      let hi = cumDist.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cumDist[mid] <= targetDist) lo = mid;
+        else hi = mid;
+      }
+      const segLen = Math.max(0.001, cumDist[hi] - cumDist[lo]);
+      const frac = Math.max(0, Math.min(1, (targetDist - cumDist[lo]) / segLen));
+      const a = pts[lo];
+      const b = pts[hi];
+      const pos = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+      const partial = pts.slice(0, lo + 1);
+      partial.push(pos);
+      return { pos, partial };
+    }
+
+    function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {}) {
+      cancelPeakCameraSequence({ finalize: false });
+      const mySeq = ++peakAnimSeq;
+      peakAnimActiveArgs = { startLngLat, peak, route };
+
+      const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      const canAnimate =
+        typeof requestAnimationFrame === 'function' &&
+        typeof map.jumpTo === 'function';
+      const glidePitch = reducedMotion ? 0 : 30;
+
+      const finishOverview = () => {
+        if (mySeq !== peakAnimSeq || !activePeakOverlay) return;
+        peakAnimStage = 'overview';
+        placePeakMarker(peak);
+        focusPeakSummit(peak, { fly: false });
+        renderPeakRouteOnMap(route, startLngLat, [peak.lng, peak.lat]);
+        fitMapToCoords([startLngLat, ...(route?.coords || []), [peak.lng, peak.lat]], {
+          pitch: 0,
+          bearing: 0,
+          duration: 1100,
+        });
+        peakAnimStage = null;
+        peakAnimActiveArgs = null;
+        renderFindPeakButton();
+        syncFocusVisuals();
+        if (toastMsg) showToast(toastMsg);
+      };
+
+      if (!canAnimate) {
+        finishOverview();
+        return;
+      }
+
+      // Stage 1: Focus user location & Bibo marker first (static 5 km ring set once; path empty)
+      peakAnimStage = 'user';
+      if (!userMarker && canSpawnBibo()) {
+        placeUserPin(startLngLat[0], startLngLat[1]);
+      }
+      if (peakMarker) {
+        peakMarker.remove();
+        peakMarker = null;
+        peakPinEl = null;
+        peakPinLabelEl = null;
+      }
+      renderPeakRadiusOnMap(startLngLat);
+      renderPartialPeakRouteOnMap([]);
+      renderFindPeakButton();
+      map.flyTo({
+        center: startLngLat,
+        zoom: 16,
+        pitch: glidePitch,
+        bearing: 0,
+        duration: 850,
+        essential: true,
+      });
+
+      const pathData = buildFollowPath(startLngLat, route, peak);
+      const followDurationMs = Math.max(2500, Math.min(3800, 1800 + pathData.totalDist * 0.36));
+      const travelZoom = pathData.totalDist <= 2500 ? 15.6 : pathData.totalDist <= 5500 ? 15.1 : 14.6;
+
+      // Stage 2: Smoothly glide camera along the A* path to the peak, drawing the path live
+      peakAnimTimer = setTimeout(() => {
+        peakAnimTimer = null;
+        if (mySeq !== peakAnimSeq) return;
+        peakAnimStage = 'follow';
+        renderFindPeakButton();
+        const getNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+        let startTs = null;
+        let lastDrawTs = -Infinity;
+
+        const step = (nowArg) => {
+          peakAnimRaf = null;
+          if (mySeq !== peakAnimSeq) return;
+          const now = Number.isFinite(nowArg) ? nowArg : getNow();
+          if (startTs === null) startTs = now;
+          const t = Math.max(0, Math.min(1, (now - startTs) / followDurationMs));
+          const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          const { pos, partial } = sampleFollowPath(pathData, pathData.totalDist * eased);
+          // Throttle GeoJSON line updates to ~30fps while moving WebGL camera at full 60fps
+          if (now - lastDrawTs >= 32 || t >= 1) {
+            lastDrawTs = now;
+            renderPartialPeakRouteOnMap(partial);
+          }
+          try {
+            map.jumpTo({ center: pos, zoom: travelZoom, pitch: glidePitch, bearing: 0 });
+          } catch {}
+
+          if (t < 1) {
+            peakAnimRaf = requestAnimationFrame(step);
+            return;
+          }
+
+          // Arrived at peak: draw complete path + drop gold summit pin, hold briefly, then Stage 3 zoom out
+          renderPeakRouteOnMap(route, startLngLat, [peak.lng, peak.lat]);
+          placePeakMarker(peak);
+          focusPeakSummit(peak, { fly: false });
+          peakAnimTimer = setTimeout(() => {
+            peakAnimTimer = null;
+            finishOverview();
+          }, 550);
+        };
+
+        peakAnimRaf = requestAnimationFrame(step);
+      }, 900);
+    }
+
+    function clearPeakRoute() {
+      cancelPeakCameraSequence({ finalize: false });
+      peakRouteSeq += 1;
+      activePeakOverlay = null;
+      activePeakRoute = null;
+      activePeakRouteOrigin = null;
+      if (peakMarker) {
+        peakMarker.remove();
+        peakMarker = null;
+        peakPinEl = null;
+        peakPinLabelEl = null;
+      }
+      try {
+        const src = map.getSource?.(PEAK_ROUTE_SOURCE);
+        if (src?.setData) {
+          src.setData({ type: 'FeatureCollection', features: [] });
+        }
+        const radSrc = map.getSource?.(PEAK_RADIUS_SOURCE);
+        if (radSrc?.setData) {
+          radSrc.setData({ type: 'FeatureCollection', features: [] });
+        }
+      } catch {}
+      if (focusState.type === 'point' && focusState.source === 'peak') {
+        focusState = { type: 'self' };
+      }
+      syncFocusVisuals();
+    }
+
+    function fitMapToCoords(coords, { pitch = 0, bearing = 0, duration = 750 } = {}) {
+      if (!Array.isArray(coords) || coords.length < 2 || typeof map.fitBounds !== 'function') return;
+      let minLng = Infinity;
+      let maxLng = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const pt of coords) {
+        if (!Array.isArray(pt) || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+        if (pt[0] < minLng) minLng = pt[0];
+        if (pt[0] > maxLng) maxLng = pt[0];
+        if (pt[1] < minLat) minLat = pt[1];
+        if (pt[1] > maxLat) maxLat = pt[1];
+      }
+      if (!Number.isFinite(minLng)) return;
+      try {
+        map.fitBounds(
+          [
+            [minLng, minLat],
+            [maxLng, maxLat],
+          ],
+          {
+            padding: { top: 84, right: 64, bottom: 164, left: 64 },
+            maxZoom: 14.8,
+            pitch,
+            bearing,
+            duration,
+            essential: true,
+          }
+        );
+      } catch {}
+    }
+
+    function renderFindPeakButton() {
+      if (!findPeakBtn) return;
+      const peakActive = Boolean(activePeakOverlay);
+      const shownPeak = activePeakOverlay || areaHighestPeak;
+      const hasRoute = Boolean(activePeakRoute && peakActive);
+      findPeakBtn.classList.toggle('active', peakActive);
+      if (findPeakBusy) findPeakBtn.dataset.busy = '1';
+      else delete findPeakBtn.dataset.busy;
+
+      if (clearPeakRouteBtn) {
+        clearPeakRouteBtn.classList.toggle('hidden', !peakActive);
+      }
+
+      if (peakAnimStage === 'user') {
+        if (findPeakTitle) findPeakTitle.textContent = 'LOCKING YOU...';
+        if (findPeakSub) findPeakSub.textContent = `${shownPeak?.name || 'Area Peak'} · ${formatElevationM(shownPeak?.ele)}`;
+        return;
+      }
+      if (peakAnimStage === 'follow') {
+        if (findPeakTitle) findPeakTitle.textContent = 'FOLLOWING PATH...';
+        if (findPeakSub) findPeakSub.textContent = `${shownPeak?.name || 'Area Peak'} · ${formatElevationM(shownPeak?.ele)}`;
+        return;
+      }
+
+      if (findPeakBusy) {
+        if (findPeakTitle) findPeakTitle.textContent = shownPeak ? 'A* ROUTING...' : 'FINDING PEAK...';
+        if (findPeakSub) {
+          findPeakSub.textContent = shownPeak
+            ? `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`
+            : 'SCANNING AREA...';
+        }
+        return;
+      }
+
+      if (!shownPeak) {
+        if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
+        if (findPeakSub) findPeakSub.textContent = 'HIGHEST IN 5 KM';
+        findPeakBtn.title = 'Find highest peak within 5 km & closest A* route';
+        findPeakBtn.setAttribute('aria-label', 'Find highest peak within 5 km and closest A* route');
+        return;
+      }
+
+      const displayName = shownPeak.name || 'Area Peak';
+      const eleText = formatElevationM(shownPeak.ele);
+      const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+      const distM = refLngLat
+        ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat])
+        : shownPeak.distM;
+      const distText = formatPeakDistance(distM);
+
+      if (hasRoute) {
+        const routeDist = formatPeakDistance(activePeakRoute.distanceM);
+        if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
+        if (findPeakSub) {
+          findPeakSub.textContent = distText
+            ? `${distText} · ${routeDist} A*`
+            : `${routeDist} · A* ROUTE`;
+        }
+      } else if (peakActive) {
+        if (findPeakTitle) findPeakTitle.textContent = `${displayName} · ${eleText}`;
+        if (findPeakSub) findPeakSub.textContent = distText ? `${distText} AWAY · TAP TO FIT` : 'PEAK ACTIVE';
+      } else {
+        if (findPeakTitle) findPeakTitle.textContent = 'FIND PEAK';
+        if (findPeakSub) {
+          findPeakSub.textContent = distText
+            ? `${displayName} · ${eleText} (${distText})`
+            : `${displayName} · ${eleText}`;
+        }
+      }
+
+      const aria = `Find peak: ${displayName} (${eleText}${distText ? `, ${distText} away` : ''}) with closest A* route`;
+      findPeakBtn.title = aria;
+      findPeakBtn.setAttribute('aria-label', aria);
+    }
+
+    async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
+      // Keep active peak ring & distance synced with live GPS movement without removing peak or route
+      if (activePeakOverlay && !peakAnimStage) {
+        renderPeakRouteOnMap(activePeakRoute, [lng, lat], [activePeakOverlay.lng, activePeakOverlay.lat]);
+      }
+      const stillInRadius = Boolean(
+        areaHighestPeak &&
+        haversineM([lng, lat], [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
+      );
+      if (!force && stillInRadius && lastPeakQueryLngLat && haversineM(lastPeakQueryLngLat, [lng, lat]) < 1000) {
+        renderFindPeakButton();
+        return areaHighestPeak;
+      }
+      lastPeakQueryLngLat = [lng, lat];
+      const seq = ++peakQuerySeq;
+      try {
+        const peak = await findHighestPeakInArea(lng, lat, {
+          radiusKm: PEAK_RADIUS_KM,
+          fallbackRadiusKm: PEAK_RADIUS_KM,
+        });
+        if (seq !== peakQuerySeq) return areaHighestPeak;
+        areaHighestPeak =
+          peak && haversineM([lng, lat], [peak.lng, peak.lat]) <= PEAK_RADIUS_M ? peak : null;
+        renderFindPeakButton();
+        syncFocusVisuals();
+        if (pendingFindPeakAction) {
+          pendingFindPeakAction = false;
+          if (areaHighestPeak) activateFindPeakAndRoute();
+          else showToast('No peak found within 5 km');
+        }
+        return areaHighestPeak;
+      } catch {
+        return null;
+      }
+    }
+
+    async function activateFindPeakAndRoute() {
+      if (findPeakBusy) return;
+      if (panelOpen) closePanel();
+
+      const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+      if (!refLngLat) {
+        pendingFindPeakAction = true;
+        showToast('Locating GPS to find highest peak...');
+        locateUser({ fly: false, announce: true });
+        return;
+      }
+
+      // If this peak & A* route are already active and user hasn't moved >150m, replay the 3-stage sequence!
+      if (
+        activePeakOverlay &&
+        activePeakRoute &&
+        activePeakRouteOrigin &&
+        haversineM(refLngLat, activePeakRouteOrigin) <= 150 &&
+        haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]) <= PEAK_RADIUS_M
+      ) {
+        const displayName = activePeakOverlay.name || 'Area Peak';
+        const eleText = formatElevationM(activePeakOverlay.ele);
+        const airDistText = formatPeakDistance(haversineM(refLngLat, [activePeakOverlay.lng, activePeakOverlay.lat]));
+        const routeDist = formatPeakDistance(activePeakRoute.distanceM);
+        runPeakCameraSequence(refLngLat, activePeakOverlay, activePeakRoute, {
+          toastMsg: `${displayName} (${eleText}) · ${airDistText} away · ${routeDist} A*`,
+        });
+        return;
+      }
+
+      findPeakBusy = true;
+      renderFindPeakButton();
+      try {
+        // Ensure user's Bibo marker is placed first if device verification is finishing
+        if (!userMarker && verifyInFlight) {
+          await Promise.race([
+            verifyInFlight.catch(() => false),
+            new Promise((r) => setTimeout(r, 2200)),
+          ]);
+        }
+        if (!userMarker && canSpawnBibo()) {
+          placeUserPin(refLngLat[0], refLngLat[1]);
+        }
+
+        let peak =
+          areaHighestPeak && haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat]) <= PEAK_RADIUS_M
+            ? areaHighestPeak
+            : null;
+        if (!peak) {
+          peak = await refreshAreaHighestPeak(refLngLat[0], refLngLat[1], { force: true });
+        }
+        if (!peak) {
+          showToast('No peak found within 5 km');
+          return;
+        }
+
+        const displayName = peak.name || 'Area Peak';
+        const eleText = formatElevationM(peak.ele);
+        const airDistText = formatPeakDistance(haversineM(refLngLat, [peak.lng, peak.lat]));
+        activePeakOverlay = peak;
+
+        const seq = ++peakRouteSeq;
+        renderFindPeakButton();
+        const route = await findClosestRouteAStar(refLngLat, [peak.lng, peak.lat]);
+        if (seq !== peakRouteSeq) return;
+
+        activePeakRoute = route;
+        activePeakRouteOrigin = [refLngLat[0], refLngLat[1]];
+
+        const toastMsg = route?.coords?.length >= 2
+          ? `${displayName} (${eleText}) · ${airDistText} away · ${formatPeakDistance(route.distanceM)} A*`
+          : `${displayName} · ${eleText} (${airDistText} away)`;
+
+        findPeakBusy = false;
+        runPeakCameraSequence(refLngLat, peak, route, { toastMsg });
+      } finally {
+        findPeakBusy = false;
+        renderFindPeakButton();
+        syncFocusVisuals();
+      }
+    }
+
+    // Cancel camera glide ONLY on genuine user gestures (originalEvent present), keeping full route & peak pin
+    map.on('dragstart', (e) => {
+      if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true });
+    });
+    map.on('zoomstart', (e) => {
+      if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true });
+    });
+    map.on('pitchstart', (e) => {
+      if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true });
+    });
+
+    if (findPeakBtn) {
+      findPeakBtn.addEventListener('click', () => {
+        activateFindPeakAndRoute();
+      });
+    }
+    if (clearPeakRouteBtn) {
+      clearPeakRouteBtn.addEventListener('click', () => {
+        clearPeakRoute();
+        showToast('Peak route cleared');
+      });
+    }
+
+    function syncFocusVisuals() {
+      if (userPinEl) {
+        userPinEl.classList.toggle('focused', focusState.type === 'self');
+      }
+      if (peakPinEl) {
+        peakPinEl.classList.toggle('focused', focusState.type === 'point' && focusState.source === 'peak');
+      }
+      for (const [id, entry] of peerMarkers.entries()) {
+        entry.el.classList.toggle('focused', focusState.type === 'peer' && focusState.peerId === id);
+      }
+      renderFindPeakButton();
+      if (shareLocBtn) {
+        const isPoint = focusState.type === 'point';
+        shareLocBtn.classList.toggle('point-mode', isPoint);
+        if (shareBtnLabel) {
+          shareBtnLabel.textContent = isPoint ? 'SHARE THIS LOCATION' : 'SHARE';
+        }
+        const title = isPoint
+          ? `Share this location (${focusState.label || 'Point'})`
+          : focusState.type === 'peer'
+            ? `Share ${getPeerProfile(focusState.peerId).name}'s location`
+            : 'Share your player location';
+        shareLocBtn.title = title;
+        shareLocBtn.setAttribute('aria-label', title);
+      }
+    }
+
+    function detectPointLabel(screenPoint) {
+      try {
+        const box = [
+          [screenPoint.x - 10, screenPoint.y - 10],
+          [screenPoint.x + 10, screenPoint.y + 10],
+        ];
+        const features = map.queryRenderedFeatures(box);
+        let fallback = null;
+        for (const f of features) {
+          const props = f?.properties;
+          if (!props) continue;
+          const raw = props['name:en'] || props.name_en || props.name;
+          if (typeof raw !== 'string') continue;
+          const name = raw.trim().slice(0, 48);
+          if (name.length < 2) continue;
+          const layerId = String(f.layer?.id || '').toLowerCase();
+          if (/country|continent|ocean|state|province/.test(layerId)) continue;
+          if (/poi|park|building|station|transit|shop|food|amenity/.test(layerId)) {
+            return name;
+          }
+          if (!fallback) fallback = name;
+        }
+        if (fallback) return fallback;
+      } catch {}
+      return 'Pinned Point';
+    }
+
+    function getFocusedTarget() {
+      if (focusState.type === 'point' && Number.isFinite(focusState.lng) && Number.isFinite(focusState.lat)) {
+        const label = focusState.label || 'Pinned Point';
+        return {
+          kind: 'point',
+          isSelf: false,
+          lng: focusState.lng,
+          lat: focusState.lat,
+          label,
+          title: label,
+          sharedBy: focusState.sharedBy || null,
+        };
+      }
+      if (focusState.type === 'peer' && focusState.peerId) {
+        const p = getPeerProfile(focusState.peerId);
+        const live = peers.get(focusState.peerId);
+        const lng = live && Number.isFinite(live.lng) ? live.lng : (Number.isFinite(p.lng) ? p.lng : NaN);
+        const lat = live && Number.isFinite(live.lat) ? live.lat : (Number.isFinite(p.lat) ? p.lat : NaN);
+        if (Number.isFinite(lng) && Number.isFinite(lat)) {
+          const name = p.name || 'Player';
+          return {
+            kind: 'player',
+            isSelf: false,
+            peerId: focusState.peerId,
+            subjectName: name,
+            lng,
+            lat,
+            label: `${name}'s location`,
+            title: `${name}'s location`,
+          };
+        }
+      }
+      return {
+        kind: 'player',
+        isSelf: true,
+        subjectName: myName,
+        lng: myLngLat[0],
+        lat: myLngLat[1],
+        label: `${myName}'s location`,
+        title: 'Your location',
+      };
+    }
+
+    function getShareBaseUrl() {
+      if (isEmbedded) {
+        try {
+          if (window.parent && window.parent.location && window.parent.location.origin === location.origin) {
+            return `${window.parent.location.origin}${window.parent.location.pathname}`;
+          }
+        } catch {}
+      }
+      return `${location.origin}${location.pathname}`;
+    }
+
+    function buildShareUrl(target) {
+      const url = new URL(getShareBaseUrl());
+      url.searchParams.set('lat', target.lat.toFixed(5));
+      url.searchParams.set('lng', target.lng.toFixed(5));
+      url.searchParams.set('focus', target.kind);
+      if (target.label) url.searchParams.set('label', target.label.slice(0, 48));
+      if (myName) url.searchParams.set('by', myName.slice(0, 24));
+      return url.toString();
+    }
+
+    function buildShareText(target) {
+      const coords = formatCoords(target.lng, target.lat);
+      if (target.kind === 'player' && target.isSelf) {
+        return `Find me on bibo.run! Here's my location (${coords}):`;
+      }
+      if (target.kind === 'player') {
+        return `${target.subjectName}'s location on bibo.run (${coords}):`;
+      }
+      return `Meet at ${target.label} on bibo.run (${coords}):`;
+    }
+
+    async function copyTextToClipboard(text) {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {}
+      if (isEmbedded) {
+        try {
+          if (window.parent?.navigator?.clipboard?.writeText) {
+            await window.parent.navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch {}
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+
+    async function shareTargetExternally(target) {
+      const url = buildShareUrl(target);
+      const text = buildShareText(target);
+      const title = target.kind === 'point'
+        ? `bibo.run — ${target.label}`
+        : `bibo.run — ${target.title}`;
+      const payload = { title, text, url };
+
+      if (navigator.share) {
+        try {
+          await navigator.share(payload);
+          showToast('Location shared!');
+          return true;
+        } catch (err) {
+          if (err?.name === 'AbortError') return false;
+        }
+      }
+      if (isEmbedded) {
+        try {
+          if (window.parent?.navigator?.share) {
+            await window.parent.navigator.share(payload);
+            showToast('Location shared!');
+            return true;
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') return false;
+        }
+      }
+      const copied = await copyTextToClipboard(url);
+      showToast(copied ? 'Location link copied!' : 'Could not share link');
+      return copied;
+    }
+
+    function sendLocationToFriend(peerId, target = getFocusedTarget()) {
+      if (!peerId || peerId === myId) return false;
+      if (!isFriend(peerId)) {
+        showToast('Add as friend first to share in-app');
+        return false;
+      }
+      const loc = sanitizeLocationPayload({
+        lng: target.lng,
+        lat: target.lat,
+        label: target.label,
+        kind: target.kind,
+        subjectName: target.subjectName || null,
+      });
+      if (!loc) return false;
+      const text = `📍 ${loc.label} (${formatCoords(loc.lng, loc.lat)})`;
+      const ok = sendMessageTo(peerId, text, { location: loc });
+      if (ok) {
+        const f = getPeerProfile(peerId);
+        showToast(`Location sent to ${f.name}!`);
+      }
+      return ok;
+    }
+
+    function closePlayerCard({ resetFocus = true } = {}) {
+      const wasPeer = focusState.type === 'peer';
+      selectedPeerId = null;
+      playerCard.classList.add('hidden');
+      playerCard.replaceChildren();
+      if (resetFocus && wasPeer) {
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
+    }
+
+    function clearPointPin({ resetFocus = true } = {}) {
+      if (pointMarker) {
+        pointMarker.remove();
+        pointMarker = null;
+        pointPinLabelEl = null;
+      }
+      if (resetFocus && focusState.type === 'point' && focusState.source !== 'peak') {
+        focusState = { type: 'self' };
+        syncFocusVisuals();
+      }
+    }
+
+    function closeShareCard() {
+      shareCardOpen = false;
+      shareCardCoordsEl = null;
+      shareCard.classList.add('hidden');
+      shareCard.replaceChildren();
+    }
+
+    function refreshShareCardCoords() {
+      if (!shareCardOpen || !shareCardCoordsEl) return;
+      const target = getFocusedTarget();
+      const coords = formatCoords(target.lng, target.lat);
+      if (target.kind === 'player' && target.isSelf) {
+        shareCardCoordsEl.textContent = hasRealGps ? coords : `${coords} • Tap GPS for live lock`;
+      } else {
+        const dist = formatDist(haversineM(myLngLat, [target.lng, target.lat]));
+        shareCardCoordsEl.textContent = `${coords} • ${dist}`;
+      }
+    }
+
+    function focusSelf({ fly = false, announce = false } = {}) {
+      cancelPeakCameraSequence({ finalize: true });
+      clearPointPin({ resetFocus: false });
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      focusState = { type: 'self' };
+      syncFocusVisuals();
+      if (fly) map.flyTo({ center: myLngLat, zoom: Math.max(map.getZoom(), 15.5), pitch: 0, bearing: 0, speed: 1.5 });
+      if (announce) showToast('Focus: Your location');
+    }
+
+    function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = false, zoom = null, source = null } = {}) {
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+      closePlayerCard({ resetFocus: false });
+      closeShareCard();
+      const cleanLabel = String(label || 'Pinned Point').trim().slice(0, 48) || 'Pinned Point';
+      const cleanBy = sharedBy ? String(sharedBy).trim().slice(0, 24) : null;
+      focusState = { type: 'point', lng, lat, label: cleanLabel, sharedBy: cleanBy, source };
+
+      if (!pointMarker) {
+        const el = document.createElement('div');
+        el.className = 'point-pin';
+        const inner = document.createElement('div');
+        inner.className = 'point-pin-inner';
+        pointPinLabelEl = document.createElement('span');
+        pointPinLabelEl.className = 'pin-label';
+        const head = document.createElement('div');
+        head.className = 'point-pin-head';
+        const dot = document.createElement('span');
+        dot.className = 'point-pin-dot';
+        head.appendChild(dot);
+        const stem = document.createElement('span');
+        stem.className = 'point-pin-stem';
+        inner.append(pointPinLabelEl, head, stem);
+        el.appendChild(inner);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          clearPointPin({ resetFocus: true });
+          showToast('Pin cleared');
+        });
+        pointMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+      } else {
+        pointMarker.setLngLat([lng, lat]);
+      }
+      if (pointPinLabelEl) {
+        pointPinLabelEl.textContent = cleanBy ? `${cleanLabel} • by ${cleanBy}` : cleanLabel;
+      }
+      syncFocusVisuals();
+      if (fly) {
+        const targetZoom = Number.isFinite(zoom) ? zoom : Math.max(map.getZoom(), 16);
+        map.flyTo({ center: [lng, lat], zoom: targetZoom, speed: 1.5 });
+      }
+    }
+
+    function openShareCard() {
+      if (panelOpen) closePanel();
+      playerCard.classList.add('hidden');
+      shareCard.replaceChildren();
+      shareCardOpen = true;
+
+      if (focusState.type === 'self' && !hasRealGps) {
+        locateUser({ fly: false, announce: false });
+      }
+
+      const target = getFocusedTarget();
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const meta = document.createElement('div');
+      meta.className = 'row-meta';
+      const tag = document.createElement('span');
+      tag.className = `focus-tag${target.kind === 'point' ? ' point' : ''}`;
+      tag.textContent = target.kind === 'point'
+        ? 'FOCUS: POINT'
+        : target.isSelf
+          ? 'FOCUS: PLAYER (YOU)'
+          : 'FOCUS: PLAYER';
+      const title = document.createElement('div');
+      title.className = 'row-name';
+      title.style.marginTop = '4px';
+      title.textContent = target.title;
+      const coords = document.createElement('div');
+      coords.className = 'row-sub';
+      shareCardCoordsEl = coords;
+      refreshShareCardCoords();
+      meta.append(tag, title, coords);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'mini-btn';
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', closeShareCard);
+      head.append(meta, closeBtn);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      if (target.kind === 'player' && target.isSelf && !hasRealGps) {
+        const gpsNeedBtn = document.createElement('button');
+        gpsNeedBtn.type = 'button';
+        gpsNeedBtn.className = 'mini-btn primary';
+        gpsNeedBtn.textContent = 'ENABLE GPS';
+        gpsNeedBtn.addEventListener('click', () => {
+          closeShareCard();
+          locateUser({ fly: true, announce: true });
+        });
+        actions.append(gpsNeedBtn);
+      } else {
+        const shareBtn = document.createElement('button');
+        shareBtn.type = 'button';
+        shareBtn.className = 'mini-btn primary';
+        shareBtn.textContent = 'SHARE LINK';
+        shareBtn.addEventListener('click', () => shareTargetExternally(getFocusedTarget()));
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'mini-btn gold';
+        copyBtn.textContent = 'COPY LINK';
+        copyBtn.addEventListener('click', async () => {
+          const copied = await copyTextToClipboard(buildShareUrl(getFocusedTarget()));
+          showToast(copied ? 'Location link copied!' : 'Could not copy link');
+        });
+        actions.append(shareBtn, copyBtn);
+      }
+
+      if (focusState.type !== 'self') {
+        const selfBtn = document.createElement('button');
+        selfBtn.type = 'button';
+        selfBtn.className = 'mini-btn';
+        selfBtn.textContent = 'USE MY LOC';
+        selfBtn.addEventListener('click', () => {
+          focusSelf({ fly: false, announce: false });
+          openShareCard();
+        });
+        actions.appendChild(selfBtn);
+      }
+
+      const hint = document.createElement('div');
+      hint.className = 'share-hint';
+      hint.textContent = target.kind === 'point'
+        ? 'Sharing this pinned map point.'
+        : 'Tip: Tap any spot on the map to share a point instead.';
+
+      shareCard.append(head, actions, hint);
+
+      const friendIds = Object.keys(social.friends).filter((id) => !social.blocked[id]);
+      const secLabel = document.createElement('div');
+      secLabel.className = 'share-section-label';
+      secLabel.textContent = friendIds.length ? `SEND TO BIBO FRIENDS (${friendIds.length})` : 'BIBO FRIENDS';
+      shareCard.appendChild(secLabel);
+
+      if (!friendIds.length) {
+        const empty = document.createElement('div');
+        empty.className = 'share-hint';
+        empty.textContent = 'No Bibo friends yet — use Share Link above to invite friends.';
+        shareCard.appendChild(empty);
+      } else {
+        const list = document.createElement('div');
+        list.className = 'share-friends-list';
+        for (const id of friendIds) {
+          const f = getPeerProfile(id);
+          const live = peers.get(id);
+          const row = document.createElement('div');
+          row.className = 'share-friend-row';
+          const img = document.createElement('img');
+          img.className = 'row-avatar';
+          img.src = f.avatarUrl || DEFAULT_AVATAR;
+          img.alt = f.name;
+          const fm = document.createElement('div');
+          fm.className = 'row-meta';
+          const fn = document.createElement('div');
+          fn.className = 'row-name';
+          fn.textContent = f.name;
+          const fs = document.createElement('div');
+          fs.className = 'row-sub';
+          fs.textContent = live ? '● Online' : 'Offline';
+          fm.append(fn, fs);
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'mini-btn primary';
+          sendBtn.textContent = 'SEND';
+          sendBtn.addEventListener('click', () => {
+            if (sendLocationToFriend(id, getFocusedTarget())) {
+              sendBtn.textContent = 'SENT ✓';
+              sendBtn.disabled = true;
+            }
+          });
+          row.append(img, fm, sendBtn);
+          list.appendChild(row);
+        }
+        shareCard.appendChild(list);
+      }
+
+      shareCard.classList.remove('hidden');
+    }
+
+    if (shareLocBtn) {
+      shareLocBtn.addEventListener('click', () => {
+        if (shareCardOpen) {
+          closeShareCard();
+        } else {
+          openShareCard();
+        }
+      });
+    }
+
+
+
+    map.on('click', (e) => {
+      if (shareCardOpen) {
+        closeShareCard();
+        return;
+      }
+      if (selectedPeerId) {
+        closePlayerCard({ resetFocus: true });
+        return;
+      }
+      const label = detectPointLabel(e.point);
+      focusPoint(e.lngLat.lng, e.lngLat.lat, { label, fly: false, openCard: true });
+    });
+
+    function openPlayerCard(peerId) {
+      const p = getPeerProfile(peerId);
+      clearPointPin({ resetFocus: false });
+      closeShareCard();
+      selectedPeerId = peerId;
+      focusState = { type: 'peer', peerId };
+      syncFocusVisuals();
+      playerCard.replaceChildren();
+
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const img = document.createElement('img');
+      img.className = 'row-avatar';
+      img.src = p.avatarUrl || DEFAULT_AVATAR;
+      img.alt = p.name;
+      const meta = document.createElement('div');
+      meta.className = 'row-meta';
+      const name = document.createElement('div');
+      name.className = 'row-name';
+      name.textContent = p.name;
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      const live = peers.get(peerId);
+      const distText = live && Number.isFinite(live.lng) && Number.isFinite(live.lat) ? formatDist(haversineM(myLngLat, [live.lng, live.lat])) : 'Online';
+      sub.textContent = `${isFriend(peerId) ? 'Friend' : 'Not a friend'} • ${distText}`;
+      meta.append(name, sub);
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'mini-btn';
+      closeBtn.type = 'button';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', () => closePlayerCard({ resetFocus: true }));
+      head.append(img, meta, closeBtn);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      const makeBtn = (label, cls, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `mini-btn ${cls || ''}`;
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+
+      if (isFriend(peerId)) {
+        actions.append(
+          makeBtn('CHAT', 'primary', () => openThread(peerId, 'chat')),
+          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
+          makeBtn('REMOVE', 'danger', () => removeFriend(peerId))
+        );
+      } else if (social.incoming[peerId]) {
+        actions.append(
+          makeBtn('ACCEPT', 'primary', () => acceptFriend(peerId)),
+          makeBtn('DECLINE', '', () => declineRequest(peerId)),
+          makeBtn('SHARE LOC', 'gold', () => openShareCard()),
+          makeBtn('SPAM MSG', '', () => openThread(peerId, 'spam'))
+        );
+      } else {
+        if (!social.outgoing[peerId]) {
+          actions.append(makeBtn('+ ADD FRIEND', 'primary', () => sendFriendRequest(peerId)));
+        } else {
+          const sent = makeBtn('REQUEST SENT', '', () => {});
+          sent.disabled = true;
+          actions.append(sent);
+        }
+        actions.append(
+          makeBtn('MESSAGE', 'gold', () => openThread(peerId, 'spam')),
+          makeBtn('SHARE LOC', '', () => openShareCard()),
+          makeBtn('REPORT', 'danger', () => reportPlayer(peerId, 'spam')),
+          makeBtn('BLOCK', '', () => blockPlayer(peerId))
+        );
+      }
+
+      playerCard.append(head, actions);
+      playerCard.classList.remove('hidden');
+    }
+
+    // Social Drawer UI
+    const socialPanel = document.getElementById('social-panel');
+    const panelTitle = document.getElementById('panel-title');
+    const panelBody = document.getElementById('panel-body');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatSendLocBtn = document.getElementById('chat-send-loc-btn');
+
+    function openPanel(tab = activeTab) {
+      closeShareCard();
+      activeTab = tab;
+      panelOpen = true;
+      socialPanel.classList.remove('hidden');
+      renderPanel();
+    }
+    function closePanel() {
+      panelOpen = false;
+      socialPanel.classList.add('hidden');
+    }
+    function openThread(peerId, tab) {
+      closePlayerCard({ resetFocus: true });
+      activeChatPeerId = peerId;
+      activeTab = tab;
+      if (tab === 'chat') delete social.unreadChat[peerId];
+      if (tab === 'spam') delete social.unreadSpam[peerId];
+      persistSocial();
+      updateBadges();
+      openPanel(tab);
+    }
+
+    const openSocialBtn = document.getElementById('btn-open-social');
+    openSocialBtn.addEventListener('click', () => {
+      if (panelOpen) {
+        closePanel();
+      } else {
+        activeChatPeerId = null;
+        openPanel(activeTab);
+      }
+    });
+
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeChatPeerId = null;
+        openPanel(btn.dataset.tab);
+      });
+    });
+    document.getElementById('btn-close-panel').addEventListener('click', closePanel);
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!activeChatPeerId) return;
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = '';
+      sendMessageTo(activeChatPeerId, text);
+    });
+
+    if (chatSendLocBtn) {
+      chatSendLocBtn.addEventListener('click', () => {
+        if (!activeChatPeerId) return;
+        sendLocationToFriend(activeChatPeerId, getFocusedTarget());
+      });
+    }
+
+    function makeEmpty(text) {
+      const div = document.createElement('div');
+      div.className = 'empty-note';
+      div.textContent = text;
+      return div;
+    }
+
+    function renderThreadView(peerId, isSpam) {
+      const p = getPeerProfile(peerId);
+      panelTitle.textContent = isSpam ? `Spam: ${p.name}` : `Chat: ${p.name}`;
+      chatForm.classList.remove('hidden');
+      if (chatSendLocBtn) {
+        const showLocBtn = !isSpam && isFriend(peerId);
+        chatSendLocBtn.classList.toggle('hidden', !showLocBtn);
+        if (showLocBtn) {
+          const target = getFocusedTarget();
+          chatSendLocBtn.title = target.kind === 'point'
+            ? `Send pinned point (${target.label})`
+            : `Send ${target.title}`;
+        }
+      }
+      chatInput.placeholder = isSpam ? 'Reply (non-friend)...' : `Message ${p.name}...`;
+
+      const topActions = document.createElement('div');
+      topActions.className = 'row-actions';
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'mini-btn';
+      backBtn.textContent = '← BACK';
+      backBtn.addEventListener('click', () => {
+        activeChatPeerId = null;
+        renderPanel();
+      });
+      topActions.appendChild(backBtn);
+      if (isSpam && !isFriend(peerId)) {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'mini-btn primary';
+        addBtn.textContent = social.incoming[peerId] ? 'ACCEPT FRIEND' : '+ ADD FRIEND';
+        addBtn.addEventListener('click', () => {
+          if (social.incoming[peerId]) acceptFriend(peerId);
+          else sendFriendRequest(peerId);
+        });
+        const blkBtn = document.createElement('button');
+        blkBtn.type = 'button';
+        blkBtn.className = 'mini-btn danger';
+        blkBtn.textContent = 'BLOCK';
+        blkBtn.addEventListener('click', () => blockPlayer(peerId));
+        topActions.append(addBtn, blkBtn);
+      }
+
+      const list = document.createElement('div');
+      list.className = 'chat-list';
+      const msgs = social.messages[peerId] || [];
+      if (!msgs.length) {
+        list.appendChild(makeEmpty(isSpam ? 'No messages yet. Messages to non-friends go to their Spam box.' : 'Say hello!'));
+      } else {
+        for (const m of msgs) {
+          const b = document.createElement('div');
+          b.className = `msg-bubble ${m.from === myId ? 'me' : 'them'}`;
+          const loc = m.location ? sanitizeLocationPayload(m.location) : null;
+          if (loc) {
+            const locCard = document.createElement('div');
+            locCard.className = 'msg-loc-card';
+            const lt = document.createElement('div');
+            lt.className = 'msg-loc-title';
+            lt.textContent = `📍 ${loc.label}`;
+            const lc = document.createElement('div');
+            lc.className = 'msg-loc-coords';
+            lc.textContent = formatCoords(loc.lng, loc.lat);
+            const viewBtn = document.createElement('button');
+            viewBtn.type = 'button';
+            viewBtn.className = 'mini-btn primary';
+            viewBtn.textContent = 'VIEW ON MAP';
+            viewBtn.addEventListener('click', () => {
+              closePanel();
+              const senderName = m.from === myId ? myName : p.name;
+              focusPoint(loc.lng, loc.lat, { label: loc.label, sharedBy: senderName, fly: true, openCard: true });
+            });
+            locCard.append(lt, lc, viewBtn);
+            b.appendChild(locCard);
+          } else {
+            b.textContent = m.text;
+          }
+          const t = document.createElement('span');
+          t.className = 'msg-time';
+          t.textContent = formatTime(m.ts);
+          b.appendChild(t);
+          list.appendChild(b);
+        }
+      }
+      panelBody.append(topActions, list);
+      panelBody.scrollTop = panelBody.scrollHeight;
+    }
+
+    function renderPanel() {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+      openSocialBtn.classList.toggle('active', panelOpen);
+      panelBody.replaceChildren();
+      chatForm.classList.add('hidden');
+
+      if (activeTab === 'friends') {
+        panelTitle.textContent = 'Friends & Nearby';
+        const friendIds = Object.keys(social.friends);
+        const nearbyStrangers = Array.from(peers.values()).filter((p) => !isFriend(p.id) && !social.blocked[p.id]);
+
+        if (!friendIds.length && !nearbyStrangers.length) {
+          panelBody.appendChild(makeEmpty('No friends yet and no other players online right now. Open this map in another tab or phone to see live multiplayer!'));
+          return;
+        }
+        if (friendIds.length) {
+          for (const id of friendIds) {
+            const f = getPeerProfile(id);
+            const live = peers.get(id);
+            const card = document.createElement('div');
+            card.className = 'row-card';
+            const head = document.createElement('div');
+            head.className = 'row-head';
+            const img = document.createElement('img');
+            img.className = 'row-avatar';
+            img.src = f.avatarUrl || DEFAULT_AVATAR;
+            img.alt = f.name;
+            const meta = document.createElement('div');
+            meta.className = 'row-meta';
+            const n = document.createElement('div');
+            n.className = 'row-name';
+            n.textContent = f.name;
+            const s = document.createElement('div');
+            s.className = 'row-sub';
+            s.textContent = live ? '● Online now' : 'Offline';
+            meta.append(n, s);
+            head.append(img, meta);
+            const actions = document.createElement('div');
+            actions.className = 'row-actions';
+            const chatBtn = document.createElement('button');
+            chatBtn.type = 'button';
+            chatBtn.className = 'mini-btn primary';
+            chatBtn.textContent = 'CHAT';
+            chatBtn.addEventListener('click', () => openThread(id, 'chat'));
+            actions.appendChild(chatBtn);
+            if (live && Number.isFinite(live.lng) && Number.isFinite(live.lat)) {
+              const findBtn = document.createElement('button');
+              findBtn.type = 'button';
+              findBtn.className = 'mini-btn gold';
+              findBtn.textContent = 'LOCATE';
+              findBtn.addEventListener('click', () => {
+                map.flyTo({ center: [live.lng, live.lat], zoom: 16, speed: 1.5 });
+                openPlayerCard(id);
+                closePanel();
+              });
+              actions.appendChild(findBtn);
+            }
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'mini-btn danger';
+            rmBtn.textContent = 'REMOVE';
+            rmBtn.addEventListener('click', () => removeFriend(id));
+            actions.appendChild(rmBtn);
+            card.append(head, actions);
+            panelBody.appendChild(card);
+          }
+        }
+        if (nearbyStrangers.length) {
+          const hdr = document.createElement('div');
+          hdr.className = 'row-sub';
+          hdr.style.fontWeight = '700';
+          hdr.textContent = 'NEARBY';
+          panelBody.appendChild(hdr);
+          for (const p of nearbyStrangers) {
+            const card = document.createElement('div');
+            card.className = 'row-card';
+            const head = document.createElement('div');
+            head.className = 'row-head';
+            const img = document.createElement('img');
+            img.className = 'row-avatar';
+            img.src = p.avatarUrl || DEFAULT_AVATAR;
+            img.alt = p.name;
+            const meta = document.createElement('div');
+            meta.className = 'row-meta';
+            const n = document.createElement('div');
+            n.className = 'row-name';
+            n.textContent = p.name;
+            const s = document.createElement('div');
+            s.className = 'row-sub';
+            s.textContent = Number.isFinite(p.lng) && Number.isFinite(p.lat) ? formatDist(haversineM(myLngLat, [p.lng, p.lat])) : 'Online';
+            meta.append(n, s);
+            head.append(img, meta);
+            const actions = document.createElement('div');
+            actions.className = 'row-actions';
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'mini-btn primary';
+            addBtn.textContent = social.outgoing[p.id] ? 'SENT' : '+ ADD FRIEND';
+            addBtn.disabled = Boolean(social.outgoing[p.id]);
+            addBtn.addEventListener('click', () => sendFriendRequest(p.id));
+            const msgBtn = document.createElement('button');
+            msgBtn.type = 'button';
+            msgBtn.className = 'mini-btn gold';
+            msgBtn.textContent = 'MESSAGE';
+            msgBtn.addEventListener('click', () => openThread(p.id, 'spam'));
+            const goBtn = document.createElement('button');
+            goBtn.type = 'button';
+            goBtn.className = 'mini-btn';
+            goBtn.textContent = 'VIEW';
+            goBtn.addEventListener('click', () => {
+              if (Number.isFinite(p.lng) && Number.isFinite(p.lat)) map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 1.5 });
+              openPlayerCard(p.id);
+              closePanel();
+            });
+            actions.append(addBtn, msgBtn, goBtn);
+            card.append(head, actions);
+            panelBody.appendChild(card);
+          }
+        }
+        return;
+      }
+
+      if (activeTab === 'requests') {
+        panelTitle.textContent = 'Friend Requests';
+        const inc = Object.values(social.incoming);
+        const out = Object.values(social.outgoing);
+        if (!inc.length && !out.length) {
+          panelBody.appendChild(makeEmpty('No pending friend requests. Tap any player pin on the map to send one.'));
+          return;
+        }
+        for (const r of inc) {
+          const card = document.createElement('div');
+          card.className = 'row-card';
+          const head = document.createElement('div');
+          head.className = 'row-head';
+          const img = document.createElement('img');
+          img.className = 'row-avatar';
+          img.src = r.avatarUrl || DEFAULT_AVATAR;
+          img.alt = r.name;
+          const meta = document.createElement('div');
+          meta.className = 'row-meta';
+          const n = document.createElement('div');
+          n.className = 'row-name';
+          n.textContent = r.name;
+          const s = document.createElement('div');
+          s.className = 'row-sub';
+          s.textContent = 'Wants to be friends';
+          meta.append(n, s);
+          head.append(img, meta);
+          const actions = document.createElement('div');
+          actions.className = 'row-actions';
+          const acc = document.createElement('button');
+          acc.type = 'button';
+          acc.className = 'mini-btn primary';
+          acc.textContent = 'ACCEPT';
+          acc.addEventListener('click', () => acceptFriend(r.id));
+          const dec = document.createElement('button');
+          dec.type = 'button';
+          dec.className = 'mini-btn danger';
+          dec.textContent = 'DECLINE';
+          dec.addEventListener('click', () => declineRequest(r.id));
+          actions.append(acc, dec);
+          card.append(head, actions);
+          panelBody.appendChild(card);
+        }
+        if (out.length) {
+          const hdr = document.createElement('div');
+          hdr.className = 'row-sub';
+          hdr.style.fontWeight = '700';
+          hdr.textContent = 'SENT REQUESTS';
+          panelBody.appendChild(hdr);
+          for (const r of out) {
+            const card = document.createElement('div');
+            card.className = 'row-card';
+            const n = document.createElement('div');
+            n.className = 'row-name';
+            n.textContent = r.name;
+            const s = document.createElement('div');
+            s.className = 'row-sub';
+            s.textContent = 'Waiting for reply...';
+            card.append(n, s);
+            panelBody.appendChild(card);
+          }
+        }
+        return;
+      }
+
+      if (activeTab === 'chat') {
+        if (activeChatPeerId && isFriend(activeChatPeerId)) {
+          renderThreadView(activeChatPeerId, false);
+          return;
+        }
+        panelTitle.textContent = 'Friends Chat';
+        const friendIds = Object.keys(social.friends);
+        if (!friendIds.length) {
+          panelBody.appendChild(makeEmpty('Add a friend first to chat here. Messages from non-friends go to the SPAM tab.'));
+          return;
+        }
+        for (const id of friendIds) {
+          const f = getPeerProfile(id);
+          const msgs = social.messages[id] || [];
+          const last = msgs[msgs.length - 1];
+          const unread = social.unreadChat[id] || 0;
+          const card = document.createElement('div');
+          card.className = 'row-card';
+          card.style.cursor = 'pointer';
+          card.addEventListener('click', () => openThread(id, 'chat'));
+          const head = document.createElement('div');
+          head.className = 'row-head';
+          const img = document.createElement('img');
+          img.className = 'row-avatar';
+          img.src = f.avatarUrl || DEFAULT_AVATAR;
+          img.alt = f.name;
+          const meta = document.createElement('div');
+          meta.className = 'row-meta';
+          const n = document.createElement('div');
+          n.className = 'row-name';
+          n.textContent = f.name;
+          const s = document.createElement('div');
+          s.className = 'row-sub';
+          s.textContent = last ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 38)}` : 'Tap to start chatting';
+          meta.append(n, s);
+          head.append(img, meta);
+          if (unread > 0) {
+            const b = document.createElement('span');
+            b.className = 'badge';
+            b.textContent = String(unread);
+            head.appendChild(b);
+          }
+          card.appendChild(head);
+          panelBody.appendChild(card);
+        }
+        return;
+      }
+
+      if (activeTab === 'spam') {
+        if (activeChatPeerId && !isFriend(activeChatPeerId)) {
+          renderThreadView(activeChatPeerId, true);
+          return;
+        }
+        panelTitle.textContent = 'Spam Box (Non-Friends)';
+        const spamIds = Object.keys(social.messages).filter((id) => !isFriend(id) && !social.blocked[id] && (social.messages[id] || []).length > 0);
+        if (!spamIds.length) {
+          panelBody.appendChild(makeEmpty('Empty. Texts from people who are not your friends land safely here.'));
+          return;
+        }
+        for (const id of spamIds) {
+          const p = getPeerProfile(id);
+          const msgs = social.messages[id] || [];
+          const last = msgs[msgs.length - 1];
+          const unread = social.unreadSpam[id] || 0;
+          const card = document.createElement('div');
+          card.className = 'row-card';
+          const head = document.createElement('div');
+          head.className = 'row-head';
+          const img = document.createElement('img');
+          img.className = 'row-avatar';
+          img.src = p.avatarUrl || DEFAULT_AVATAR;
+          img.alt = p.name;
+          const meta = document.createElement('div');
+          meta.className = 'row-meta';
+          const n = document.createElement('div');
+          n.className = 'row-name';
+          n.textContent = p.name;
+          const s = document.createElement('div');
+          s.className = 'row-sub';
+          s.textContent = last ? `${last.from === myId ? 'You: ' : ''}${last.text.slice(0, 42)}` : '';
+          meta.append(n, s);
+          head.append(img, meta);
+          if (unread > 0) {
+            const b = document.createElement('span');
+            b.className = 'badge';
+            b.textContent = String(unread);
+            head.appendChild(b);
+          }
+          const actions = document.createElement('div');
+          actions.className = 'row-actions';
+          const openBtn = document.createElement('button');
+          openBtn.type = 'button';
+          openBtn.className = 'mini-btn gold';
+          openBtn.textContent = 'OPEN';
+          openBtn.addEventListener('click', () => openThread(id, 'spam'));
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'mini-btn primary';
+          addBtn.textContent = social.incoming[id] ? 'ACCEPT' : '+ FRIEND';
+          addBtn.addEventListener('click', () => {
+            if (social.incoming[id]) acceptFriend(id);
+            else sendFriendRequest(id);
+          });
+          const rptBtn = document.createElement('button');
+          rptBtn.type = 'button';
+          rptBtn.className = 'mini-btn danger';
+          rptBtn.textContent = 'REPORT';
+          rptBtn.addEventListener('click', () => reportPlayer(id, 'spam'));
+          actions.append(openBtn, addBtn, rptBtn);
+          card.append(head, actions);
+          panelBody.appendChild(card);
+        }
+      }
+    }
+
+    // Two-stage fast GPS Location + non-blocking Real-Device Verification
+    // Marks the user's own pin immediately from a fast cached/coarse fix while
+    // high-accuracy watchPosition refines and Turnstile/Realtime verify in parallel.
+    function locateUser({ fly = true, announce = false } = {}) {
+      const gpsBtn = document.getElementById('gps-locate-btn');
+      if (isAutomatedBrowser()) {
+        window.__biboLoader?.setStage('gps', 'skip', 'READ-ONLY MAP MODE');
+        window.__biboLoader?.setStage('live', 'skip');
+        if (announce) showToast('Real device required to spawn');
+        syncPeerMarkers();
+        return;
+      }
+      if (!navigator.geolocation) {
+        window.__biboLoader?.setStage('gps', 'skip', 'CONNECTING LIVE MAP...');
+        if (announce) showToast('Real GPS required to spawn your Bibo');
+        syncPeerMarkers();
+        return;
+      }
+      if (gpsBtn) gpsBtn.dataset.locating = '1';
+      window.__biboLoader?.setStage('gps', 'active');
+
+      const finishLocating = () => {
+        if (gpsBtn) delete gpsBtn.dataset.locating;
+      };
+
+      const requestHighAccuracy = () => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            finishLocating();
+            applyGpsPosition(pos, { fly, announce, fromWatch: false });
+          },
+          () => {
+            finishLocating();
+            if (!hasRealGps) {
+              pendingFindPeakAction = false;
+              window.__biboLoader?.setStage('gps', 'skip', 'CONNECTING LIVE MAP...');
+              if (STRICT_REAL_DEVICE_GATE) window.__biboLoader?.setStage('live', 'skip');
+              syncPeerMarkers();
+              if (announce) showToast('Enable GPS to spawn your Bibo');
+            }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+        );
+      };
+
+      // Stage 1: Instant OS-cached / coarse network fix (~30-250ms)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const accepted = applyGpsPosition(pos, { fly, announce, fromWatch: false });
+          if (accepted) {
+            finishLocating();
+            // Ensure high-accuracy watch is running to refine pin & satisfy <=250m multiplayer gate
+            startGeoWatch();
+          } else {
+            requestHighAccuracy();
+          }
+        },
+        () => {
+          // Coarse fix timed out or unavailable -> fall back immediately to high-accuracy GPS
+          requestHighAccuracy();
+        },
+        { enableHighAccuracy: false, timeout: 2500, maximumAge: 120000 }
+      );
+    }
+
+    document.getElementById('gps-locate-btn').addEventListener('click', () => {
+      focusSelf({ fly: false, announce: false });
+      showToast('Locating...');
+      locateUser({ fly: true, announce: true });
+    });
+
+    // Boot GPS, Auth, and Turnstile preloading IMMEDIATELY in parallel with MapLibre tiles
+    if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
+      if (TURNSTILE_SITE_KEY) loadTurnstileScript().catch(() => {});
+      ensureAuthSession()
+        .then(() => connectRealtimeChannel())
+        .catch(() => { window.__biboLoader?.setStage('live', 'skip'); });
+    }
+    if (isPageActive() && !isAutomatedBrowser()) {
+      locateUser({ fly: !initialSharedLoc, announce: false });
+      startGeoWatch();
+    }
+
+    map.once('load', () => {
+      mapLoaded = true;
+      window.__biboLoader?.setStage('map', 'done', 'MAP READY!');
+      updateBadges();
+      syncFocusVisuals();
+      if (initialSharedLoc) {
+        focusPoint(initialSharedLoc.lng, initialSharedLoc.lat, {
+          label: initialSharedLoc.label,
+          sharedBy: initialSharedLoc.sharedBy,
+          fly: false,
+          openCard: true,
+        });
+      }
+      if (isPageActive()) {
+        try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
+        if (!hasRealGps && geoWatchId === null) {
+          locateUser({ fly: !initialSharedLoc, announce: false });
+          startGeoWatch();
+        }
+      }
+    });
+  
+    // Register slim offline Service Worker after initial render
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
   </script>

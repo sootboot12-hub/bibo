@@ -2,40 +2,20 @@
   "id": "./",
   "name": "bibo.run",
   "short_name": "Bibo",
-  "description": "Step outside. Follow Bibo along glowing outdoor AR trails and meet other Bibos.",
-  "start_url": "./index.html",
+  "description": "Find the highest peak within 5 km, get the closest route, and share live pins with friends.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f4eee2",
-  "theme_color": "#ff4d1a",
-  "categories": ["games", "lifestyle", "navigation"],
+  "theme_color": "#f4eee2",
+  "categories": ["navigation", "lifestyle"],
   "icons": [
     {
       "src": "./assets/art/bibo-app-icon.jpg",
       "sizes": "1024x1024",
       "type": "image/jpeg",
       "purpose": "any maskable"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Bibo Marketplace",
-      "short_name": "Market",
-      "description": "Equip Whole Bibos, Hats & Following Pets",
-      "url": "./market.html"
-    },
-    {
-      "name": "Player Stats",
-      "short_name": "Stats",
-      "description": "View your active time, steps, orbs, streak & recent runs",
-      "url": "./stats.html"
-    },
-    {
-      "name": "Bibo Mystery Manga",
-      "short_name": "Comics",
-      "description": "Read the Six Hidden Beacons manga issues",
-      "url": "./comics.html"
     }
   ]
 }
