@@ -523,7 +523,7 @@ function isValidLocalGps(lng, lat, accuracy = 30) {
 function isValidRealGps(lng, lat, accuracy = 30) {
   if (!isValidLocalGps(lng, lat, accuracy)) return false;
   const acc = Number(accuracy);
-  if (Number.isFinite(acc) && acc > 250) return false;
+  if (Number.isFinite(acc) && acc > 2500) return false;
   return true;
 }
 function isDeviceVerified() {
@@ -721,6 +721,7 @@ const socialCtrl = createSocialController({
 
 function syncPeerMarkers() {
   const activeIds = new Set();
+  const colocatedPeers = [];
   for (const [id, p] of peers.entries()) {
     if (id === myId || socialCtrl.social.blocked[id]) continue;
     if (!Number.isFinite(p.lng) || !Number.isFinite(p.lat)) continue;
@@ -751,6 +752,23 @@ function syncPeerMarkers() {
     entry.img.src = p.avatarUrl || DEFAULT_AVATAR;
     entry.label.textContent = p.name || 'Walker';
     entry.marker.setLngLat([p.lng, p.lat]);
+
+    // Prevent peers in the exact same spot from hiding completely under your own pin
+    const nearSelf = hasRealGps && haversineM(myLngLat, [p.lng, p.lat]) < 15;
+    if (nearSelf) {
+      colocatedPeers.push(entry);
+    } else {
+      entry.marker.setOffset([0, 0]);
+    }
+  }
+
+  if (colocatedPeers.length) {
+    colocatedPeers.forEach((entry, idx) => {
+      const angle = (idx / Math.max(1, colocatedPeers.length)) * Math.PI * 2 + Math.PI / 6;
+      const dx = Math.round(Math.cos(angle) * 38);
+      const dy = Math.round(Math.sin(angle) * 26);
+      entry.marker.setOffset([dx, dy]);
+    });
   }
 
   for (const [id, entry] of peerMarkers.entries()) {
@@ -761,6 +779,10 @@ function syncPeerMarkers() {
   }
 
   document.getElementById('online-dot')?.classList.toggle('off', !channelConnected);
+  const onlineCountEl = document.getElementById('online-count');
+  if (onlineCountEl) {
+    onlineCountEl.textContent = activeIds.size > 0 ? `FRIENDS · ${activeIds.size} LIVE` : 'FRIENDS';
+  }
   syncFocusVisuals();
   refreshShareCardCoords();
 }
@@ -878,13 +900,18 @@ async function callVerifyDevice(payload, { keepalive = false } = {}) {
   return { status: res.status, ...data };
 }
 
-async function verifyRealDeviceForSpawn(lng, lat, accuracy, { announce = false } = {}) {
+let lastVerifyFailAt = 0;
+
+async function verifyRealDeviceForSpawn(lng, lat, accuracy, { announce = false, force = false } = {}) {
   if (!STRICT_REAL_DEVICE_GATE) return true;
   if (isAutomatedBrowser()) {
     if (announce) showToast('Automated browsers cannot spawn');
     return false;
   }
   if (verifyInFlight) return verifyInFlight;
+  if (!force && !announce && lastVerifyFailAt && Date.now() - lastVerifyFailAt < 12000) {
+    return false;
+  }
   verifyInFlight = (async () => {
     try {
       const [, turnstileToken] = await Promise.all([
@@ -894,22 +921,27 @@ async function verifyRealDeviceForSpawn(lng, lat, accuracy, { announce = false }
       const res = await callVerifyDevice({ action: 'verify', turnstileToken, lat, lng, accuracy });
       if (!res.ok) {
         deviceVerifiedUntil = 0;
+        lastVerifyFailAt = Date.now();
         window.__biboLoader?.setStage('live', 'skip');
         if (announce || res.status === 403 || res.status === 429) {
           showToast(res.error || 'Device verification failed');
         }
         return false;
       }
+      lastVerifyFailAt = 0;
       deviceVerifiedUntil = Date.parse(res.verifiedUntil) || (Date.now() + 18 * 60 * 1000);
       lastServerHeartbeatAt = Date.now();
       lastServerFix = [lng, lat];
-      if (!channel || !channelJoinedVerified) {
+      if (!channel || !channelJoinedVerified || !channelConnected) {
         await reconnectRealtimeChannel();
+      } else {
+        await trackPresence();
       }
       window.__biboLoader?.setStage('live', 'done');
       return true;
     } catch (err) {
       deviceVerifiedUntil = 0;
+      lastVerifyFailAt = Date.now();
       window.__biboLoader?.setStage('live', 'skip');
       if (announce) showToast(err?.message || 'Verification failed');
       return false;
@@ -969,9 +1001,17 @@ function untrackPresence() {
   } catch {}
 }
 
+let reconnectRetryTimer = null;
+
 async function reconnectRealtimeChannel() {
+  clearTimeout(reconnectRetryTimer);
+  reconnectRetryTimer = null;
+  if (connectChannelPromise) {
+    try { await connectChannelPromise; } catch {}
+  }
   if (channel) {
     channelConnected = false;
+    channelJoinedVerified = false;
     const prev = channel;
     channel = null;
     try {
@@ -983,21 +1023,37 @@ async function reconnectRealtimeChannel() {
 
 let connectChannelPromise = null;
 async function connectRealtimeChannel() {
-  if (channel) return channel;
+  if (channel && channelConnected) return channel;
   if (connectChannelPromise) return connectChannelPromise;
   connectChannelPromise = (async () => {
     const sb = await getSupabaseClient();
-    if (channel) return channel;
-    channelJoinedVerified = isDeviceVerified();
+    if (STRICT_REAL_DEVICE_GATE && !authAccessToken) {
+      try { await ensureAuthSession(); } catch {}
+    }
+    if (authAccessToken) {
+      try { await sb.realtime.setAuth(authAccessToken); } catch {}
+    }
+    if (channel && channelConnected) return channel;
+    const verifiedAtJoin = isDeviceVerified();
+    channelJoinedVerified = verifiedAtJoin;
     const chCfg = {
       presence: { key: myId },
       broadcast: { self: false },
     };
     if (STRICT_REAL_DEVICE_GATE) chCfg.private = true;
-    channel = sb.channel(REALTIME_CHANNEL, { config: chCfg });
-    channel
+    const ch = sb.channel(REALTIME_CHANNEL, { config: chCfg });
+    channel = ch;
+
+    let resolveSubscribed = null;
+    const subscribedPromise = new Promise((resolve) => {
+      resolveSubscribed = resolve;
+      setTimeout(() => resolve(false), 6000);
+    });
+
+    ch
       .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
+        if (channel !== ch) return;
+        const state = ch.presenceState();
         peers.clear();
         for (const key of Object.keys(state)) {
           if (key === myId) continue;
@@ -1033,9 +1089,12 @@ async function connectRealtimeChannel() {
       .on('broadcast', { event: 'friend_accept' }, ({ payload }) => socialCtrl.handleIncomingFriendAccept(payload))
       .on('broadcast', { event: 'dm' }, ({ payload }) => socialCtrl.handleIncomingDm(payload))
       .subscribe(async (status) => {
+        if (channel !== ch) return;
         channelConnected = status === 'SUBSCRIBED';
         document.getElementById('online-dot')?.classList.toggle('off', !channelConnected);
         if (channelConnected) {
+          resolveSubscribed?.(true);
+          resolveSubscribed = null;
           if (!STRICT_REAL_DEVICE_GATE || channelJoinedVerified) {
             window.__biboLoader?.setStage('live', 'done');
           }
@@ -1043,9 +1102,21 @@ async function connectRealtimeChannel() {
             try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
             await trackPresence();
           }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          channelJoinedVerified = false;
+          resolveSubscribed?.(false);
+          resolveSubscribed = null;
+          if (isPageActive() && !reconnectRetryTimer) {
+            reconnectRetryTimer = setTimeout(() => {
+              reconnectRetryTimer = null;
+              if (isPageActive()) reconnectRealtimeChannel().catch(() => {});
+            }, 2500);
+          }
         }
       });
-    return channel;
+
+    await subscribedPromise;
+    return ch;
   })().finally(() => {
     connectChannelPromise = null;
   });
@@ -2502,7 +2573,10 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
 
   if (announce) showToast('Located!');
   if (!isPageActive() || isAutomatedBrowser()) return true;
-  if (!isValidRealGps(lng, lat, acc)) return true;
+  if (!isValidRealGps(lng, lat, acc)) {
+    if (!fromWatch) startGeoWatch();
+    return false;
+  }
 
   if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
     verifyRealDeviceForSpawn(lng, lat, acc, { announce }).then((ok) => {
@@ -2517,7 +2591,11 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
   if (!fromWatch || now - lastGeoBroadcast > 3000) {
     lastGeoBroadcast = now;
     syncPeerMarkers();
-    trackPresence();
+    if (!channel || !channelConnected || (STRICT_REAL_DEVICE_GATE && !channelJoinedVerified)) {
+      reconnectRealtimeChannel().catch(() => {});
+    } else {
+      trackPresence();
+    }
   }
   return true;
 }
@@ -2600,7 +2678,9 @@ function pauseSession({ unload = false } = {}) {
   if (unload) pageUnloading = true;
   stopGeoWatch();
   untrackPresence();
-  if (STRICT_REAL_DEVICE_GATE) sendDeviceLeave();
+  // Only revoke server spawn pass on full unload so brief app/tab switches
+  // keep the 20-minute pass and instantly reappear in Realtime presence on return.
+  if (unload && STRICT_REAL_DEVICE_GATE) sendDeviceLeave();
   if (unload) {
     try { tabBus?.postMessage({ type: 'release', tabId }); } catch {}
     try {
@@ -2621,8 +2701,12 @@ async function resumeSession({ claim = true } = {}) {
   startGeoWatch();
   socialCtrl.syncFromSupabase();
   if (STRICT_REAL_DEVICE_GATE && hasRealGps && !isDeviceVerified()) {
-    const ok = await verifyRealDeviceForSpawn(myLngLat[0], myLngLat[1], lastGpsAccuracy);
+    const ok = await verifyRealDeviceForSpawn(myLngLat[0], myLngLat[1], lastGpsAccuracy, { force: true });
     if (!ok) return;
+  }
+  if (!channel || !channelConnected || (STRICT_REAL_DEVICE_GATE && isDeviceVerified() && !channelJoinedVerified)) {
+    await reconnectRealtimeChannel();
+    return;
   }
   trackPresence();
 }

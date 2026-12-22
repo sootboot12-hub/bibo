@@ -22,7 +22,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const ALLOWED_ORIGINS = new Set(['https://bibo.run', 'https://www.bibo.run']);
 const ALLOWED_TURNSTILE_HOSTS = new Set(['bibo.run', 'www.bibo.run', 'localhost', '127.0.0.1']);
 
-const MAX_VALID_ACCURACY_M = 250;
+const MAX_VALID_ACCURACY_M = 2500;
 const MAX_SPEED_MPS = 45; // ~162 km/h (allows car/train, blocks cross-city teleport spoofing)
 const MIN_TELEPORT_DIST_M = 500;
 const VERIFIED_WINDOW_MS = 20 * 60 * 1000;       // 20-minute rolling spawn pass
