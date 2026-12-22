@@ -1907,7 +1907,7 @@
         <span class="sol-dot" aria-hidden="true"></span>
         <span id="wallet-btn-label">SOL</span>
       </button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.110</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.111</span>
     </div>
   </div>
 
@@ -2040,6 +2040,7 @@
       name: 'bibo_player_name_v1',
       avatar: 'bibo_map_avatar_url_v1',
       social: 'bibo_map_social_v1',
+      lastGps: 'bibo_last_gps_v1',
     };
     const DEFAULT_AVATAR = './assets/art/bibo-app-icon.jpg';
 
@@ -2184,9 +2185,18 @@
     let userPinEl = null;
     let userPinImg = null;
     let userPinLabel = null;
-    let myLngLat = [139.7671, 35.6812];
+    const savedLastGps = loadJson(STORE.lastGps, null);
+    let myLngLat =
+      Array.isArray(savedLastGps) &&
+      savedLastGps.length === 2 &&
+      Number.isFinite(Number(savedLastGps[0])) &&
+      Number.isFinite(Number(savedLastGps[1]))
+        ? [Number(savedLastGps[0]), Number(savedLastGps[1])]
+        : [139.7671, 35.6812];
     let lastRealGpsLngLat = null;
     let hasRealGps = false;
+    let mapLoaded = false;
+    let initialGpsCentered = false;
     let lastGpsAccuracy = 30;
     let authAccessToken = null;
     let deviceVerifiedUntil = 0;
@@ -2202,14 +2212,21 @@
       }
     }
 
-    function isValidRealGps(lng, lat, accuracy = 30) {
+    function isValidLocalGps(lng, lat, accuracy = 30) {
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
       if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
       if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
       if (Math.abs(lat - 35.6812) < 0.000001 && Math.abs(lng - 139.7671) < 0.000001) return false;
       if (Number.isInteger(lat) && Number.isInteger(lng)) return false;
       const acc = Number(accuracy);
-      if (Number.isFinite(acc) && (acc <= 0 || acc > 250)) return false;
+      if (Number.isFinite(acc) && (acc <= 0 || acc > 1000)) return false;
+      return true;
+    }
+
+    function isValidRealGps(lng, lat, accuracy = 30) {
+      if (!isValidLocalGps(lng, lat, accuracy)) return false;
+      const acc = Number(accuracy);
+      if (Number.isFinite(acc) && acc > 250) return false;
       return true;
     }
 
@@ -2560,8 +2577,11 @@
       if (verifyInFlight) return verifyInFlight;
       verifyInFlight = (async () => {
         try {
-          await ensureAuthSession();
-          const turnstileToken = TURNSTILE_SITE_KEY ? await getFreshTurnstileToken() : '';
+          // Run Supabase auth and Cloudflare Turnstile token acquisition in parallel
+          const [, turnstileToken] = await Promise.all([
+            ensureAuthSession(),
+            TURNSTILE_SITE_KEY ? getFreshTurnstileToken() : Promise.resolve(''),
+          ]);
           const res = await callVerifyDevice({
             action: 'verify',
             turnstileToken,
@@ -2657,32 +2677,78 @@
       }
     }
 
+    function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = false } = {}) {
+      const { longitude: lng, latitude: lat, accuracy } = pos.coords;
+      const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
+      if (!isValidLocalGps(lng, lat, acc)) {
+        if (!fromWatch && !hasRealGps) {
+          window.__biboLoader?.setStage('gps', 'skip');
+          if (announce) showToast('Waiting for accurate GPS fix...');
+          syncPeerMarkers();
+        }
+        return false;
+      }
+
+      const firstFix = !hasRealGps;
+      hasRealGps = true;
+      lastRealGpsLngLat = [lng, lat];
+      lastGpsAccuracy = acc;
+      saveJson(STORE.lastGps, [lng, lat]);
+
+      // Mark user's own local pin immediately without waiting on Turnstile or Realtime reconnect
+      placeUserPin(lng, lat);
+      refreshAreaHighestPeak(lng, lat);
+      window.__biboLoader?.setStage(
+        'gps',
+        'done',
+        STRICT_REAL_DEVICE_GATE && !isDeviceVerified() ? 'CONNECTING LIVE MAP...' : 'MAP READY!'
+      );
+
+      if (fly || (firstFix && !initialSharedLoc && !initialGpsCentered)) {
+        initialGpsCentered = true;
+        if (!mapLoaded) {
+          map.jumpTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0 });
+        } else {
+          map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, speed: 1.8 });
+        }
+      }
+
+      if (announce) showToast('Located!');
+      if (!isPageActive() || isAutomatedBrowser()) return true;
+
+      // Multiplayer broadcast & server verification stay strictly gated on real GPS (<=250m)
+      if (!isValidRealGps(lng, lat, acc)) return true;
+
+      if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
+        verifyRealDeviceForSpawn(lng, lat, acc, { announce }).then((ok) => {
+          if (!ok) {
+            syncPeerMarkers();
+            return;
+          }
+          syncPeerMarkers();
+          trackPresence();
+        });
+        return true;
+      }
+
+      maybeSendDeviceHeartbeat(lng, lat, acc);
+      const now = Date.now();
+      if (!fromWatch || now - lastGeoBroadcast > 3000) {
+        lastGeoBroadcast = now;
+        syncPeerMarkers();
+        trackPresence();
+      }
+      return true;
+    }
+
     function startGeoWatch() {
       if (!navigator.geolocation?.watchPosition || geoWatchId !== null || !isPageActive()) return;
       geoWatchId = navigator.geolocation.watchPosition(
-        async (pos) => {
-          const { longitude: lng, latitude: lat, accuracy } = pos.coords;
-          const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
-          if (!isValidRealGps(lng, lat, acc)) return;
-          hasRealGps = true;
-          lastRealGpsLngLat = [lng, lat];
-          lastGpsAccuracy = acc;
-          refreshAreaHighestPeak(lng, lat);
-          if (!isPageActive() || isAutomatedBrowser()) return;
-          if (STRICT_REAL_DEVICE_GATE && !isDeviceVerified()) {
-            const ok = await verifyRealDeviceForSpawn(lng, lat, acc);
-            if (!ok) return;
-          }
-          placeUserPin(lng, lat);
-          maybeSendDeviceHeartbeat(lng, lat, acc);
-          const now = Date.now();
-          if (now - lastGeoBroadcast > 3000) {
-            lastGeoBroadcast = now;
-            trackPresence();
-          }
+        (pos) => {
+          applyGpsPosition(pos, { fly: false, announce: false, fromWatch: true });
         },
         () => {},
-        { enableHighAccuracy: true, maximumAge: 5000 }
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
       );
     }
 
@@ -5155,7 +5221,9 @@
       }
     }
 
-    // GPS Location + Real-Device Verified Live Tracking (never spawns without real GPS)
+    // Two-stage fast GPS Location + non-blocking Real-Device Verification
+    // Marks the user's own pin immediately from a fast cached/coarse fix while
+    // high-accuracy watchPosition refines and Turnstile/Realtime verify in parallel.
     function locateUser({ fly = true, announce = false } = {}) {
       const gpsBtn = document.getElementById('gps-locate-btn');
       if (isAutomatedBrowser()) {
@@ -5172,44 +5240,49 @@
         return;
       }
       if (gpsBtn) gpsBtn.dataset.locating = '1';
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          if (gpsBtn) delete gpsBtn.dataset.locating;
-          const { longitude: lng, latitude: lat, accuracy } = pos.coords;
-          const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 30;
-          if (!isValidRealGps(lng, lat, acc)) {
-            window.__biboLoader?.setStage('gps', 'skip');
-            if (announce) showToast('Waiting for accurate GPS fix...');
-            syncPeerMarkers();
-            return;
-          }
-          hasRealGps = true;
-          lastRealGpsLngLat = [lng, lat];
-          lastGpsAccuracy = acc;
-          refreshAreaHighestPeak(lng, lat);
-          window.__biboLoader?.setStage('gps', 'done', STRICT_REAL_DEVICE_GATE ? 'VERIFYING REAL DEVICE...' : 'CONNECTING LIVE MAP...');
-          if (fly) map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, speed: 1.6 });
-          if (STRICT_REAL_DEVICE_GATE) {
-            const ok = await verifyRealDeviceForSpawn(lng, lat, acc, { announce });
-            if (!ok) {
+      window.__biboLoader?.setStage('gps', 'active');
+
+      const finishLocating = () => {
+        if (gpsBtn) delete gpsBtn.dataset.locating;
+      };
+
+      const requestHighAccuracy = () => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            finishLocating();
+            applyGpsPosition(pos, { fly, announce, fromWatch: false });
+          },
+          () => {
+            finishLocating();
+            if (!hasRealGps) {
+              pendingFindPeakAction = false;
+              window.__biboLoader?.setStage('gps', 'skip', 'CONNECTING LIVE MAP...');
+              if (STRICT_REAL_DEVICE_GATE) window.__biboLoader?.setStage('live', 'skip');
               syncPeerMarkers();
-              return;
+              if (announce) showToast('Enable GPS to spawn your Bibo');
             }
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+        );
+      };
+
+      // Stage 1: Instant OS-cached / coarse network fix (~30-250ms)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const accepted = applyGpsPosition(pos, { fly, announce, fromWatch: false });
+          if (accepted) {
+            finishLocating();
+            // Ensure high-accuracy watch is running to refine pin & satisfy <=250m multiplayer gate
+            startGeoWatch();
+          } else {
+            requestHighAccuracy();
           }
-          placeUserPin(lng, lat);
-          syncPeerMarkers();
-          trackPresence();
-          if (announce) showToast('Located!');
         },
         () => {
-          if (gpsBtn) delete gpsBtn.dataset.locating;
-          pendingFindPeakAction = false;
-          window.__biboLoader?.setStage('gps', 'skip', 'CONNECTING LIVE MAP...');
-          if (STRICT_REAL_DEVICE_GATE) window.__biboLoader?.setStage('live', 'skip');
-          syncPeerMarkers();
-          if (announce) showToast('Enable GPS to spawn your Bibo');
+          // Coarse fix timed out or unavailable -> fall back immediately to high-accuracy GPS
+          requestHighAccuracy();
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+        { enableHighAccuracy: false, timeout: 2500, maximumAge: 120000 }
       );
     }
 
@@ -5219,15 +5292,23 @@
       locateUser({ fly: true, announce: true });
     });
 
+    // Boot GPS, Auth, and Turnstile preloading IMMEDIATELY in parallel with MapLibre tiles
+    if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
+      if (TURNSTILE_SITE_KEY) loadTurnstileScript().catch(() => {});
+      ensureAuthSession()
+        .then(() => connectRealtimeChannel())
+        .catch(() => { window.__biboLoader?.setStage('live', 'skip'); });
+    }
+    if (isPageActive() && !isAutomatedBrowser()) {
+      locateUser({ fly: !initialSharedLoc, announce: false });
+      startGeoWatch();
+    }
+
     map.once('load', () => {
+      mapLoaded = true;
       window.__biboLoader?.setStage('map', 'done', 'MAP READY!');
       updateBadges();
       syncFocusVisuals();
-      if (STRICT_REAL_DEVICE_GATE && !isAutomatedBrowser()) {
-        ensureAuthSession()
-          .then(() => connectRealtimeChannel())
-          .catch(() => { window.__biboLoader?.setStage('live', 'skip'); });
-      }
       if (initialSharedLoc) {
         focusPoint(initialSharedLoc.lng, initialSharedLoc.lat, {
           label: initialSharedLoc.label,
@@ -5235,13 +5316,13 @@
           fly: false,
           openCard: true,
         });
-        locateUser({ fly: false, announce: false });
-      } else {
-        locateUser({ fly: true, announce: false });
       }
       if (isPageActive()) {
         try { tabBus?.postMessage({ type: 'claim', tabId, playerId: myId }); } catch {}
-        startGeoWatch();
+        if (!hasRealGps && geoWatchId === null) {
+          locateUser({ fly: !initialSharedLoc, announce: false });
+          startGeoWatch();
+        }
       }
     });
   </script>
