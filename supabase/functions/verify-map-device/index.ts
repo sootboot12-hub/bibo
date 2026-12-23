@@ -210,6 +210,12 @@ Deno.serve(async (req) => {
   if (authErr || !authData?.user) {
     return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
   }
+  const isTunlUser =
+    authData.user.app_metadata?.app === 'tunl' ||
+    String(authData.user.email || '').toLowerCase().endsWith('@u.tunl.ac');
+  if (isTunlUser) {
+    return jsonRes({ ok: false, error: 'Forbidden: cross-app token' }, 403);
+  }
   const uid = authData.user.id;
 
   let body: Record<string, unknown>;
