@@ -374,9 +374,10 @@ export function createSummitController(ctx) {
     };
   }
 
-  function ensureConqueredFlagsLayer() {
+  function ensureConqueredFlagsLayer({ allowBeforeIdle = false } = {}) {
     try {
-      if (!map || typeof map.isStyleLoaded !== 'function' || !map.isStyleLoaded()) return;
+      if (!map) return;
+      if (!allowBeforeIdle && typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) return;
       if (!map.hasImage?.(CONQUERED_ICON)) {
         const iconCanvas = buildFlagIconCanvas();
         if (iconCanvas) {
@@ -430,8 +431,8 @@ export function createSummitController(ctx) {
     } catch {}
   }
 
-  function refreshConqueredFlagsOnMap() {
-    ensureConqueredFlagsLayer();
+  function refreshConqueredFlagsOnMap(opts) {
+    ensureConqueredFlagsLayer(opts);
     try {
       map.getSource?.(CONQUERED_SOURCE)?.setData?.(buildConqueredGeoJson());
     } catch {}

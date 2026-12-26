@@ -1,6 +1,6 @@
 // bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker, Summits & Multiplayer
 import { createSocialController } from './social.js?v=125';
-import { createSummitController, makePeakKey } from './summits.js?v=125';
+import { createSummitController, makePeakKey } from './summits.js?v=131';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -18,7 +18,27 @@ const STORE = {
   social: 'bibo_map_social_v1',
   lastGps: 'bibo_last_gps_v1',
   summits: 'bibo_summits_v1',
+  theme: 'bibo_map_theme_v1',
 };
+
+const MAP_THEMES = {
+  light: {
+    label: 'Daylight',
+    styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+    themeColor: '#f4eee2',
+  },
+  fiord: {
+    label: 'Twilight',
+    styleUrl: 'https://tiles.openfreemap.org/styles/fiord',
+    themeColor: '#273144',
+  },
+  dark: {
+    label: 'Night',
+    styleUrl: 'https://tiles.openfreemap.org/styles/dark',
+    themeColor: '#141814',
+  },
+};
+const THEME_ORDER = ['light', 'fiord', 'dark'];
 const DEFAULT_AVATAR = './assets/art/bibo-app-icon.jpg';
 
 function genId() {
@@ -587,15 +607,65 @@ let pointPinLabelEl = null;
 let shareCardOpen = false;
 let shareCardCoordsEl = null;
 
+function resolveInitialTheme() {
+  const domTheme = document.documentElement?.dataset?.theme;
+  if (domTheme && MAP_THEMES[domTheme]) return domTheme;
+  const saved = storageGet(STORE.theme);
+  if (saved && MAP_THEMES[saved]) return saved;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+let currentTheme = resolveInitialTheme();
+
+function applyThemeMetadata(theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', MAP_THEMES[theme]?.themeColor || '#f4eee2');
+  const btn = document.getElementById('btn-theme-toggle');
+  if (btn) {
+    const label = MAP_THEMES[theme]?.label || 'Daylight';
+    btn.title = `Map: ${label} (tap to switch)`;
+    btn.setAttribute('aria-label', `Map theme ${label}, tap to switch`);
+  }
+}
+applyThemeMetadata(currentTheme);
+
 window.__biboLoader?.setStage('map', 'active', 'LOADING WORLD TILES...');
 const map = new maplibregl.Map({
   container: 'world-map',
-  style: 'https://tiles.openfreemap.org/styles/liberty',
+  style: MAP_THEMES[currentTheme].styleUrl,
   center: initialSharedLoc ? [initialSharedLoc.lng, initialSharedLoc.lat] : myLngLat,
   zoom: initialSharedLoc ? 16 : 14,
   pitch: 0,
   bearing: 0,
   attributionControl: true,
+});
+
+function setMapTheme(nextTheme, { announce = true } = {}) {
+  if (!MAP_THEMES[nextTheme] || nextTheme === currentTheme) return;
+  currentTheme = nextTheme;
+  storageSet(STORE.theme, nextTheme);
+  applyThemeMetadata(nextTheme);
+  try {
+    map.setStyle(MAP_THEMES[nextTheme].styleUrl);
+  } catch {}
+  if (announce) {
+    showToast(`Map: ${MAP_THEMES[nextTheme].label}`);
+  }
+}
+
+document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+  const idx = THEME_ORDER.indexOf(currentTheme);
+  const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+  setMapTheme(next, { announce: true });
+});
+
+map.on('style.load', () => {
+  ensurePeakRouteLayers();
+  if (activeWalk) {
+    renderActiveWalkOnMap(activeWalk, lastRealGpsLngLat || activeWalk.origin);
+  }
+  summitCtrl?.refreshConqueredFlagsOnMap?.({ allowBeforeIdle: true });
 });
 
 function normalizeDeg(deg) {
@@ -1642,6 +1712,12 @@ function buildPeakRouteGeoJson(route, startLngLat, goalLngLat, liveProgress = nu
 }
 
 function ensurePeakRouteLayers() {
+  const isDarkMap = currentTheme === 'dark' || currentTheme === 'fiord';
+  const radiusColor = isDarkMap ? '#f4b400' : '#141914';
+  const radiusOpacity = isDarkMap ? 0.65 : 0.45;
+  const walkedColor = isDarkMap ? '#4ade80' : '#1f6e43';
+  const casingColor = isDarkMap ? '#050705' : '#141914';
+  const approachColor = isDarkMap ? '#f4b400' : '#141914';
   try {
     if (!map.getSource?.(PEAK_RADIUS_SOURCE)) {
       map.addSource?.(PEAK_RADIUS_SOURCE, {
@@ -1660,7 +1736,7 @@ function ensurePeakRouteLayers() {
         id: 'bibo-peak-radius-fill',
         type: 'fill',
         source: PEAK_RADIUS_SOURCE,
-        paint: { 'fill-color': '#f4b400', 'fill-opacity': 0.06 },
+        paint: { 'fill-color': '#f4b400', 'fill-opacity': isDarkMap ? 0.08 : 0.06 },
       });
     }
     if (!map.getLayer?.('bibo-peak-radius-line')) {
@@ -1669,9 +1745,9 @@ function ensurePeakRouteLayers() {
         type: 'line',
         source: PEAK_RADIUS_SOURCE,
         paint: {
-          'line-color': '#141914',
+          'line-color': radiusColor,
           'line-width': 2,
-          'line-opacity': 0.45,
+          'line-opacity': radiusOpacity,
           'line-dasharray': [3, 3],
         },
       });
@@ -1683,7 +1759,7 @@ function ensurePeakRouteLayers() {
         source: PEAK_ROUTE_SOURCE,
         filter: ['==', ['get', 'kind'], 'walked'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#1f6e43', 'line-width': 4, 'line-opacity': 0.48 },
+        paint: { 'line-color': walkedColor, 'line-width': 4, 'line-opacity': 0.58 },
       });
     }
     if (!map.getLayer?.('bibo-peak-route-casing')) {
@@ -1693,7 +1769,7 @@ function ensurePeakRouteLayers() {
         source: PEAK_ROUTE_SOURCE,
         filter: ['==', ['get', 'kind'], 'road'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#141914', 'line-width': 8 },
+        paint: { 'line-color': casingColor, 'line-width': 8 },
       });
     }
     if (!map.getLayer?.('bibo-peak-route-line')) {
@@ -1714,7 +1790,7 @@ function ensurePeakRouteLayers() {
         filter: ['==', ['get', 'kind'], 'approach'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#141914',
+          'line-color': approachColor,
           'line-width': 3.5,
           'line-dasharray': [2.2, 2.2],
         },

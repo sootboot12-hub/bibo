@@ -12,7 +12,21 @@
   </script>
   <!-- End Google Tag Manager -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#f4eee2" />
+  <meta id="meta-theme-color" name="theme-color" content="#f4eee2" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("bibo_map_theme_v1");
+        var theme = (saved === "light" || saved === "fiord" || saved === "dark")
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+        var colors = { light: "#f4eee2", fiord: "#273144", dark: "#141814" };
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", colors[theme] || "#f4eee2");
+      } catch (e) {}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>bibo.run — Find the Highest Peak Near You</title>
@@ -30,7 +44,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=130" rel="stylesheet" />
+  <link href="./css/app.css?v=131" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
@@ -247,13 +261,33 @@
           <line x1="16.5" y1="16.5" x2="21" y2="21" />
         </svg>
       </button>
+      <button id="btn-theme-toggle" class="hud-btn hud-icon-btn" type="button" aria-label="Switch map theme (Daylight, Twilight, Night)" title="Map theme: Daylight / Twilight / Night">
+        <svg class="theme-ico theme-ico-light" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5" />
+          <line x1="12" y1="2" x2="12" y2="5" />
+          <line x1="12" y1="19" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="5" y2="12" />
+          <line x1="19" y1="12" x2="22" y2="12" />
+          <line x1="4.9" y1="4.9" x2="7.1" y2="7.1" />
+          <line x1="16.9" y1="16.9" x2="19.1" y2="19.1" />
+          <line x1="19.1" y1="4.9" x2="16.9" y2="7.1" />
+          <line x1="7.1" y1="16.9" x2="4.9" y2="19.1" />
+        </svg>
+        <svg class="theme-ico theme-ico-fiord" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 3.5 A8.5 8.5 0 0 1 12 20.5 Z" fill="currentColor" stroke="none" />
+        </svg>
+        <svg class="theme-ico theme-ico-dark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M20.2 14.6A8.5 8.5 0 0 1 9.4 3.8a8.8 8.8 0 1 0 10.8 10.8Z" />
+        </svg>
+      </button>
     </div>
     <div class="top-right-group">
       <div class="top-right-actions">
         <button id="install-app-btn" class="install-app-btn" type="button" aria-label="Install bibo.run app">＋ INSTALL</button>
         <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
       </div>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.130</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.131</span>
     </div>
   </div>
 
@@ -404,6 +438,6 @@
   <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=130"></script>
+  <script type="module" src="./js/app.js?v=131"></script>
 </body>
 </html>

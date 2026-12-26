@@ -2490,6 +2490,301 @@ input:focus-visible {
   border-top: 2px solid var(--ink);
 }
 
+/* Theme Toggle Button Icons */
+.theme-ico { display: none; }
+html:not([data-theme]) .theme-ico-light,
+html[data-theme="light"] .theme-ico-light { display: block; }
+html[data-theme="fiord"] .theme-ico-fiord { display: block; }
+html[data-theme="dark"] .theme-ico-dark { display: block; }
+
+/* ---------------- Twilight (Fiord) & Night (Dark) Map + HUD Themes ---------------- */
+html[data-theme="fiord"] {
+  --paper: #273144;
+  --surface: #1e2636;
+  --surface-alt: #242e40;
+  --surface-hover: #2d384d;
+  --ink: #f1efe8;
+  --border-ink: #0f141e;
+  --muted: #a9b5cb;
+  --shimmer-base: rgba(241, 239, 232, 0.56);
+  --shimmer-highlight: #ffffff;
+}
+html[data-theme="dark"] {
+  --paper: #141814;
+  --surface: #1b201b;
+  --surface-alt: #222822;
+  --surface-hover: #293129;
+  --ink: #f2efe6;
+  --border-ink: #060806;
+  --muted: #9aa39a;
+  --shimmer-base: rgba(242, 239, 230, 0.56);
+  --shimmer-highlight: #ffffff;
+}
+
+html[data-theme="fiord"] .hud-btn,
+html[data-theme="dark"] .hud-btn,
+html[data-theme="fiord"] .name-chip,
+html[data-theme="dark"] .name-chip,
+html[data-theme="fiord"] .point-action-bar,
+html[data-theme="dark"] .point-action-bar,
+html[data-theme="fiord"] .search-panel,
+html[data-theme="dark"] .search-panel,
+html[data-theme="fiord"] .social-panel,
+html[data-theme="dark"] .social-panel,
+html[data-theme="fiord"] .passport-panel,
+html[data-theme="dark"] .passport-panel,
+html[data-theme="fiord"] .player-card,
+html[data-theme="dark"] .player-card,
+html[data-theme="fiord"] .share-card,
+html[data-theme="dark"] .share-card,
+html[data-theme="fiord"] .peak-card,
+html[data-theme="dark"] .peak-card,
+html[data-theme="fiord"] .row-card,
+html[data-theme="dark"] .row-card,
+html[data-theme="fiord"] .mini-btn,
+html[data-theme="dark"] .mini-btn,
+html[data-theme="fiord"] .search-item,
+html[data-theme="dark"] .search-item,
+html[data-theme="fiord"] .summit-stat-cell,
+html[data-theme="dark"] .summit-stat-cell,
+html[data-theme="fiord"] .trail-start-visual,
+html[data-theme="dark"] .trail-start-visual {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border-ink);
+  box-shadow: 0 3px 0 var(--border-ink);
+}
+
+html[data-theme="fiord"] .search-panel,
+html[data-theme="dark"] .search-panel,
+html[data-theme="fiord"] .social-panel,
+html[data-theme="dark"] .social-panel,
+html[data-theme="fiord"] .passport-panel,
+html[data-theme="dark"] .passport-panel,
+html[data-theme="fiord"] .player-card,
+html[data-theme="dark"] .player-card,
+html[data-theme="fiord"] .share-card,
+html[data-theme="dark"] .share-card,
+html[data-theme="fiord"] .peak-card,
+html[data-theme="dark"] .peak-card,
+html[data-theme="fiord"] .summit-modal,
+html[data-theme="dark"] .summit-modal,
+html[data-theme="fiord"] .trail-start-banner,
+html[data-theme="dark"] .trail-start-banner,
+html[data-theme="fiord"] .avatar-btn,
+html[data-theme="dark"] .avatar-btn,
+html[data-theme="fiord"] .loader-scene-card,
+html[data-theme="dark"] .loader-scene-card {
+  border-color: var(--border-ink);
+  box-shadow: 0 6px 0 var(--border-ink);
+}
+
+html[data-theme="fiord"] .row-card,
+html[data-theme="dark"] .row-card,
+html[data-theme="fiord"] .mini-btn,
+html[data-theme="dark"] .mini-btn,
+html[data-theme="fiord"] .search-item,
+html[data-theme="dark"] .search-item,
+html[data-theme="fiord"] .summit-stat-cell,
+html[data-theme="dark"] .summit-stat-cell {
+  box-shadow: none;
+}
+
+html[data-theme="fiord"] .search-item,
+html[data-theme="dark"] .search-item {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="fiord"] .search-item:hover,
+html[data-theme="dark"] .search-item:hover,
+html[data-theme="fiord"] .row-card.clickable:hover,
+html[data-theme="dark"] .row-card.clickable:hover {
+  background: var(--surface-hover);
+}
+
+html[data-theme="fiord"] .chat-form,
+html[data-theme="dark"] .chat-form,
+html[data-theme="fiord"] .register-entry,
+html[data-theme="dark"] .register-entry,
+html[data-theme="fiord"] .share-friend-row,
+html[data-theme="dark"] .share-friend-row,
+html[data-theme="fiord"] .other-toggle,
+html[data-theme="dark"] .other-toggle,
+html[data-theme="fiord"] .msg-bubble.them,
+html[data-theme="dark"] .msg-bubble.them {
+  background: var(--surface-alt);
+  color: var(--ink);
+  border-color: var(--border-ink);
+}
+
+html[data-theme="fiord"] .search-input,
+html[data-theme="dark"] .search-input,
+html[data-theme="fiord"] .chat-input,
+html[data-theme="dark"] .chat-input,
+html[data-theme="fiord"] .summit-note-input,
+html[data-theme="dark"] .summit-note-input,
+html[data-theme="fiord"] .name-edit-input,
+html[data-theme="dark"] .name-edit-input {
+  background: var(--surface-alt);
+  color: var(--ink);
+  border-color: var(--border-ink);
+}
+
+html[data-theme="fiord"] .panel-header,
+html[data-theme="dark"] .panel-header,
+html[data-theme="fiord"] .search-form,
+html[data-theme="dark"] .search-form,
+html[data-theme="fiord"] .peak-crown-box,
+html[data-theme="dark"] .peak-crown-box {
+  background: var(--paper);
+  border-color: var(--border-ink);
+}
+
+html[data-theme="fiord"] .version-chip,
+html[data-theme="dark"] .version-chip {
+  background: rgba(20, 24, 20, 0.82);
+  color: var(--ink);
+  border-color: var(--border-ink);
+}
+
+html[data-theme="fiord"] .hud-btn.active,
+html[data-theme="dark"] .hud-btn.active {
+  background: var(--gold);
+  color: #141914;
+}
+
+/* Preserve crisp dark ink text on bright gold & white text on pine/blaze in dark modes */
+html[data-theme="fiord"] .mini-btn.gold,
+html[data-theme="dark"] .mini-btn.gold,
+html[data-theme="fiord"] .find-peak-btn,
+html[data-theme="dark"] .find-peak-btn,
+html[data-theme="fiord"] .gps-btn,
+html[data-theme="dark"] .gps-btn,
+html[data-theme="fiord"] .summit-pill.gold,
+html[data-theme="dark"] .summit-pill.gold,
+html[data-theme="fiord"] .focus-tag,
+html[data-theme="dark"] .focus-tag,
+html[data-theme="fiord"] .msg-bubble.me,
+html[data-theme="dark"] .msg-bubble.me,
+html[data-theme="fiord"] .summit-stamp.pioneer,
+html[data-theme="dark"] .summit-stamp.pioneer,
+html[data-theme="fiord"] .peak-pin-head,
+html[data-theme="dark"] .peak-pin-head,
+html[data-theme="fiord"] .peak-crown-chip,
+html[data-theme="dark"] .peak-crown-chip {
+  background: var(--gold);
+  color: #141914;
+  border-color: var(--border-ink);
+}
+html[data-theme="fiord"] .find-peak-btn .find-peak-sub,
+html[data-theme="dark"] .find-peak-btn .find-peak-sub {
+  color: rgba(20, 25, 20, 0.8);
+}
+html[data-theme="fiord"] .find-peak-btn.active,
+html[data-theme="dark"] .find-peak-btn.active {
+  background: #0d110d;
+  color: var(--gold);
+}
+html[data-theme="fiord"] .find-peak-btn.active .find-peak-sub,
+html[data-theme="dark"] .find-peak-btn.active .find-peak-sub {
+  color: #f4eee2;
+}
+html[data-theme="fiord"] .find-peak-btn.summited,
+html[data-theme="dark"] .find-peak-btn.summited,
+html[data-theme="fiord"] .mini-btn.primary,
+html[data-theme="dark"] .mini-btn.primary,
+html[data-theme="fiord"] .install-app-btn,
+html[data-theme="dark"] .install-app-btn,
+html[data-theme="fiord"] .gps-btn.compass-on,
+html[data-theme="dark"] .gps-btn.compass-on,
+html[data-theme="fiord"] .summit-pill.pine,
+html[data-theme="dark"] .summit-pill.pine,
+html[data-theme="fiord"] .summit-stamp,
+html[data-theme="dark"] .summit-stamp,
+html[data-theme="fiord"] .trail-start-banner.is-aligned,
+html[data-theme="dark"] .trail-start-banner.is-aligned {
+  background: var(--pine);
+  color: #ffffff;
+  border-color: var(--border-ink);
+}
+html[data-theme="fiord"] .share-btn,
+html[data-theme="dark"] .share-btn,
+html[data-theme="fiord"] .find-peak-clear,
+html[data-theme="dark"] .find-peak-clear,
+html[data-theme="fiord"] .mini-btn.danger,
+html[data-theme="dark"] .mini-btn.danger,
+html[data-theme="fiord"] .focus-tag.point,
+html[data-theme="dark"] .focus-tag.point {
+  background: var(--blaze);
+  color: #ffffff;
+  border-color: var(--border-ink);
+}
+html[data-theme="fiord"] .share-btn.point-mode,
+html[data-theme="dark"] .share-btn.point-mode,
+html[data-theme="fiord"] .toast,
+html[data-theme="dark"] .toast,
+html[data-theme="fiord"] .summit-badge,
+html[data-theme="dark"] .summit-badge,
+html[data-theme="fiord"] .player-summit-chip,
+html[data-theme="dark"] .player-summit-chip,
+html[data-theme="fiord"] .flare-banner,
+html[data-theme="dark"] .flare-banner,
+html[data-theme="fiord"] .gps-radar-chip,
+html[data-theme="dark"] .gps-radar-chip,
+html[data-theme="fiord"] .pin-label,
+html[data-theme="dark"] .pin-label {
+  background: #0d110d;
+  color: var(--gold);
+}
+html[data-theme="fiord"] .summit-badge.empty,
+html[data-theme="dark"] .summit-badge.empty {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--border-ink);
+}
+html[data-theme="fiord"] .pin-label,
+html[data-theme="dark"] .pin-label {
+  color: #fff;
+}
+html[data-theme="fiord"] .peak-pin .pin-label,
+html[data-theme="dark"] .peak-pin .pin-label {
+  color: var(--gold);
+}
+html[data-theme="fiord"] .loader-mark-box,
+html[data-theme="dark"] .loader-mark-box {
+  background: var(--gold);
+  color: #141914;
+  border-color: var(--border-ink);
+  box-shadow: 0 2px 0 var(--border-ink);
+}
+html[data-theme="fiord"] .loader-bar,
+html[data-theme="dark"] .loader-bar,
+html[data-theme="fiord"] .loader-node,
+html[data-theme="dark"] .loader-node {
+  background: var(--surface);
+  border-color: var(--border-ink);
+  box-shadow: 0 2px 0 var(--border-ink);
+}
+html[data-theme="fiord"] .loader-node.is-active,
+html[data-theme="dark"] .loader-node.is-active {
+  background: var(--gold);
+  color: #141914;
+}
+html[data-theme="fiord"] .loader-node.is-done,
+html[data-theme="dark"] .loader-node.is-done {
+  background: var(--pine);
+  color: #fff;
+}
+html[data-theme="fiord"] .loader-scene-svg,
+html[data-theme="dark"] .loader-scene-svg {
+  filter: brightness(0.86) contrast(1.06);
+}
+html[data-theme="fiord"] .msg-bubble.me .msg-time,
+html[data-theme="dark"] .msg-bubble.me .msg-time,
+html[data-theme="fiord"] .msg-bubble.me .msg-loc-coords,
+html[data-theme="dark"] .msg-bubble.me .msg-loc-coords {
+  color: rgba(20, 25, 20, 0.72);
+}
+
 /* Reduced motion guard (transitions.dev) */
 @media (prefers-reduced-motion: reduce) {
   .search-panel,
