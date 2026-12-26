@@ -375,9 +375,61 @@ const nameEditInput = document.getElementById('name-edit-input');
 const avatarImg = document.getElementById('avatar-img');
 const avatarBtn = document.getElementById('avatar-btn');
 const avatarInput = document.getElementById('avatar-input');
+const gpsRadarEl = document.getElementById('gps-radar');
+const gpsRadarAvatar = document.getElementById('gps-radar-avatar');
+const gpsRadarChip = document.getElementById('gps-radar-chip');
+const gpsRadarLabel = document.getElementById('gps-radar-label');
 
 if (nameChip) nameChip.textContent = myName;
 if (avatarImg) avatarImg.src = currentAvatarUrl;
+if (gpsRadarAvatar) gpsRadarAvatar.src = currentAvatarUrl;
+
+let gpsRadarState = 'hidden'; // 'hidden' | 'searching' | 'retry' | 'locked'
+let gpsRadarHideTimer = null;
+
+function setGpsRadarState(nextState) {
+  if (!gpsRadarEl) return;
+  if (initialSharedLoc || isAutomatedBrowser()) {
+    nextState = 'hidden';
+  }
+  if (hasRealGps && nextState !== 'locked' && nextState !== 'hidden') {
+    nextState = 'hidden';
+  }
+  if (gpsRadarState === nextState) return;
+  gpsRadarState = nextState;
+  clearTimeout(gpsRadarHideTimer);
+  gpsRadarHideTimer = null;
+
+  if (nextState === 'hidden') {
+    gpsRadarEl.classList.remove('is-open', 'is-retry', 'is-locked');
+    gpsRadarEl.setAttribute('aria-hidden', 'true');
+    gpsRadarEl.inert = true;
+    return;
+  }
+
+  gpsRadarEl.inert = false;
+  gpsRadarEl.setAttribute('aria-hidden', 'false');
+  gpsRadarEl.classList.add('is-open');
+  gpsRadarEl.classList.toggle('is-retry', nextState === 'retry');
+  gpsRadarEl.classList.toggle('is-locked', nextState === 'locked');
+
+  if (gpsRadarLabel) {
+    gpsRadarLabel.textContent =
+      nextState === 'locked' ? 'LOCKED' : nextState === 'retry' ? 'TAP GPS' : 'GPS';
+  }
+
+  if (nextState === 'locked') {
+    gpsRadarHideTimer = setTimeout(() => {
+      setGpsRadarState('hidden');
+    }, 520);
+  }
+}
+
+gpsRadarChip?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setGpsRadarState('searching');
+  locateUser({ fly: true, announce: true });
+});
 
 let userMarker = null;
 let userPinEl = null;
@@ -389,6 +441,7 @@ let lastHeadingDeg = null;
 function updateMyUI() {
   if (nameChip) nameChip.textContent = myName;
   if (avatarImg) avatarImg.src = currentAvatarUrl;
+  if (gpsRadarAvatar) gpsRadarAvatar.src = currentAvatarUrl;
   if (userPinImg) userPinImg.src = currentAvatarUrl;
   if (userPinLabel) userPinLabel.textContent = `${myName} (You)`;
 }
@@ -2833,6 +2886,7 @@ map.on('click', (e) => {
   if (searchOpen) { closeSearchPanel(); return; }
   if (shareCardOpen) { closeShareCard(); updatePointActionBar(); return; }
   if (socialCtrl.getSelectedPeerId()) { closePlayerCard({ resetFocus: true }); return; }
+  if (gpsRadarState === 'retry') setGpsRadarState('hidden');
   const label = detectPointLabel(e.point);
   focusPoint(e.lngLat.lng, e.lngLat.lat, { label, fly: false });
 });
@@ -2869,6 +2923,12 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
   lastRealGpsLngLat = [lng, lat];
   lastGpsAccuracy = acc;
   saveJson(STORE.lastGps, [lng, lat]);
+
+  if (firstFix && gpsRadarState !== 'hidden') {
+    setGpsRadarState('locked');
+  } else if (firstFix) {
+    setGpsRadarState('hidden');
+  }
 
   placeUserPin(lng, lat);
   refreshAreaHighestPeak(lng, lat);
@@ -2935,11 +2995,13 @@ function locateUser({ fly = true, announce = false } = {}) {
   }
   if (!navigator.geolocation) {
     window.__biboLoader?.setStage('gps', 'skip');
+    if (mapLoaded && !hasRealGps) setGpsRadarState('retry');
     if (announce) showToast('Real GPS required to mark your spot');
     syncPeerMarkers();
     return;
   }
   if (gpsBtn) gpsBtn.dataset.locating = '1';
+  if (!hasRealGps && mapLoaded) setGpsRadarState('searching');
   window.__biboLoader?.setStage('gps', 'active');
 
   const finishLocating = () => { if (gpsBtn) delete gpsBtn.dataset.locating; };
@@ -2953,6 +3015,7 @@ function locateUser({ fly = true, announce = false } = {}) {
           pendingFindPeakAction = false;
           window.__biboLoader?.setStage('gps', 'skip');
           if (STRICT_REAL_DEVICE_GATE) window.__biboLoader?.setStage('live', 'skip');
+          if (mapLoaded) setGpsRadarState('retry');
           syncPeerMarkers();
           if (announce || err?.code === 1) {
             showToast(err?.code === 1 ? 'Allow Location access to mark your spot' : 'Enable GPS to mark your spot');
@@ -3091,6 +3154,10 @@ map.once('load', () => {
   summitCtrl.refreshConqueredFlagsOnMap();
   if (hasRealGps && lastRealGpsLngLat) {
     placeUserPin(lastRealGpsLngLat[0], lastRealGpsLngLat[1]);
+    setGpsRadarState('hidden');
+  } else if (!initialSharedLoc && !isAutomatedBrowser()) {
+    const gpsLocating = document.getElementById('gps-locate-btn')?.dataset.locating === '1';
+    setGpsRadarState(gpsLocating || geoWatchId !== null ? 'searching' : 'retry');
   }
   syncFocusVisuals();
   if (initialSharedLoc) {

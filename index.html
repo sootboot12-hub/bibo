@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=126" rel="stylesheet" />
+  <link href="./css/app.css?v=127" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
@@ -193,6 +193,46 @@
 
   <div id="world-map" aria-label="Full-screen multiplayer world map"></div>
 
+  <!-- On-Map Hiker GPS Radar (shown until live user location locks on map) -->
+  <div id="gps-radar" class="gps-radar" role="status" aria-live="polite" aria-label="Locating you on the map" aria-hidden="true" inert>
+    <div class="gps-radar-rings" aria-hidden="true">
+      <span class="gps-radar-ring r1"></span>
+      <span class="gps-radar-ring r2"></span>
+      <span class="gps-radar-ring r3"></span>
+    </div>
+    <div class="gps-radar-dial" aria-hidden="true">
+      <svg class="gps-radar-compass" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="48" cy="48" r="44" fill="#fffaf0" stroke="#141914" stroke-width="3" />
+        <circle cx="48" cy="48" r="36" stroke="#141914" stroke-width="1.5" stroke-dasharray="3 4" stroke-opacity="0.45" />
+        <!-- Cardinal ticks N/E/S/W -->
+        <line x1="48" y1="6" x2="48" y2="14" stroke="#ff4d1a" stroke-width="3" stroke-linecap="square" />
+        <line x1="48" y1="82" x2="48" y2="90" stroke="#141914" stroke-width="2.5" stroke-linecap="square" />
+        <line x1="6" y1="48" x2="14" y2="48" stroke="#141914" stroke-width="2.5" stroke-linecap="square" />
+        <line x1="82" y1="48" x2="90" y2="48" stroke="#141914" stroke-width="2.5" stroke-linecap="square" />
+        <!-- Rotating compass sweep sector -->
+        <g class="gps-radar-sweep">
+          <path d="M48 48 L48 12 A36 36 0 0 1 79 30 Z" fill="rgba(244, 180, 0, 0.38)" />
+          <line x1="48" y1="48" x2="48" y2="12" stroke="#ff4d1a" stroke-width="2.6" stroke-linecap="round" />
+        </g>
+      </svg>
+      <div class="gps-radar-core">
+        <img id="gps-radar-avatar" src="./assets/art/bibo-app-icon.jpg" alt="" />
+        <span class="gps-radar-check" aria-hidden="true">✓</span>
+      </div>
+    </div>
+    <button id="gps-radar-chip" class="gps-radar-chip" type="button" aria-label="Locate me on the map">
+      <svg class="gps-radar-chip-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" aria-hidden="true">
+        <circle cx="12" cy="12" r="5" />
+        <line x1="12" y1="2" x2="12" y2="6" />
+        <line x1="12" y1="18" x2="12" y2="22" />
+        <line x1="2" y1="12" x2="6" y2="12" />
+        <line x1="18" y1="12" x2="22" y2="12" />
+      </svg>
+      <span id="gps-radar-label">GPS</span>
+      <span class="gps-radar-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+  </div>
+
   <!-- Top HUD: Friends + Compact Search + Update/Version Chip -->
   <div class="top-bar">
     <div class="top-group">
@@ -210,7 +250,7 @@
     </div>
     <div class="top-right-group">
       <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.126</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.127</span>
     </div>
   </div>
 
@@ -335,6 +375,6 @@
   <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=125"></script>
+  <script type="module" src="./js/app.js?v=127"></script>
 </body>
 </html>

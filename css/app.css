@@ -99,6 +99,201 @@ html, body {
   height: 100dvh;
 }
 
+/* On-Map Hiker GPS Radar (shown until live user location locks on map) */
+.gps-radar {
+  position: fixed;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%) scale(0.92);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-smooth-out),
+    visibility 0s linear var(--duration-fast);
+}
+.gps-radar.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1);
+  transition:
+    opacity var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-bounce),
+    visibility 0s linear 0s;
+}
+.gps-radar.is-locked {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.gps-radar-rings {
+  position: absolute;
+  left: 50%;
+  top: 44px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.gps-radar-ring {
+  position: absolute;
+  left: -88px;
+  top: -88px;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  border: 2.5px solid var(--pine);
+  background: radial-gradient(circle, rgba(244, 180, 0, 0.14) 0%, rgba(31, 110, 67, 0.04) 60%, transparent 72%);
+  opacity: 0;
+  animation: gpsRadarPulse 2.4s ease-out infinite;
+}
+.gps-radar-ring.r2 { animation-delay: 0.8s; border-color: var(--gold); }
+.gps-radar-ring.r3 { animation-delay: 1.6s; border-color: var(--blaze); }
+.gps-radar.is-retry .gps-radar-ring {
+  animation: none;
+  opacity: 0;
+}
+.gps-radar.is-locked .gps-radar-ring {
+  border-color: var(--pine);
+  animation: gpsRadarLockBurst 480ms var(--ease-smooth-out) forwards;
+}
+@keyframes gpsRadarPulse {
+  0%   { transform: scale(0.45); opacity: 0.82; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+@keyframes gpsRadarLockBurst {
+  0%   { transform: scale(0.55); opacity: 0.95; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.gps-radar-dial {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  box-shadow: 0 5px 0 var(--ink);
+}
+.gps-radar-compass {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.gps-radar-sweep {
+  transform-origin: 48px 48px;
+  animation: gpsRadarSpin 1.8s linear infinite;
+}
+.gps-radar.is-retry .gps-radar-sweep,
+.gps-radar.is-locked .gps-radar-sweep {
+  animation: none;
+  opacity: 0;
+}
+@keyframes gpsRadarSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.gps-radar-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  background: var(--gold);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  transition: background-color var(--duration-quick) ease, transform var(--duration-fast) var(--ease-bounce);
+}
+.gps-radar-core img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gps-radar-check {
+  position: absolute;
+  inset: 0;
+  background: var(--pine);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 800;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity var(--duration-quick) ease, transform var(--duration-fast) var(--ease-bounce);
+}
+.gps-radar.is-locked .gps-radar-core {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+.gps-radar.is-locked .gps-radar-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.gps-radar-chip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  background: var(--ink);
+  color: var(--gold);
+  border: 2.5px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgba(20, 25, 20, 0.35);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    transform var(--press-release) var(--press-ease),
+    background-color var(--duration-quick) ease,
+    color var(--duration-quick) ease;
+}
+.gps-radar-chip:active {
+  transform: translateY(2px);
+}
+.gps-radar.is-retry .gps-radar-chip {
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+}
+.gps-radar.is-locked .gps-radar-chip {
+  background: var(--pine);
+  color: #fff;
+}
+.gps-radar-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.gps-radar-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+  animation: gpsRadarDot 1.05s ease-in-out infinite;
+}
+.gps-radar-dots i:nth-child(2) { animation-delay: 0.18s; }
+.gps-radar-dots i:nth-child(3) { animation-delay: 0.36s; }
+.gps-radar.is-retry .gps-radar-dots,
+.gps-radar.is-locked .gps-radar-dots {
+  display: none;
+}
+@keyframes gpsRadarDot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40%           { opacity: 1; transform: translateY(-2px); }
+}
+
 /* Multiplayer Avatar Pins + Compass Heading Cone */
 .sq-pin {
   position: relative;
@@ -2182,6 +2377,10 @@ input:focus-visible {
   .toast,
   .bibo-loader,
   .loader-bar-fill,
+  .gps-radar,
+  .gps-radar-core,
+  .gps-radar-check,
+  .gps-radar-chip,
   .hud-btn,
   .mini-btn,
   .avatar-btn,
@@ -2205,6 +2404,9 @@ input:focus-visible {
   .loader-gps-ring,
   .loader-flag-cloth,
   .loader-hiker,
+  .gps-radar-ring,
+  .gps-radar-sweep,
+  .gps-radar-dots i,
   .badge.is-popping,
   .summit-badge.is-popping,
   .search-item,
