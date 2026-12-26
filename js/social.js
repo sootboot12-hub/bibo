@@ -147,7 +147,12 @@ export function createSocialController(ctx) {
     });
   }
 
+  function isAmbientPeer(id) {
+    return typeof id === 'string' && id.startsWith('amb-');
+  }
+
   function persistFriendship(peerId, action) {
+    if (isAmbientPeer(peerId)) return;
     const { myId, myName, currentAvatarUrl } = getIdentity();
     const p = getPeerProfile(peerId);
     callRpc('bibo_set_friendship', {
@@ -162,6 +167,7 @@ export function createSocialController(ctx) {
   }
 
   function persistMessage(peerId, msg) {
+    if (isAmbientPeer(peerId)) return;
     const { myId, myName, currentAvatarUrl } = getIdentity();
     const p = getPeerProfile(peerId);
     callRpc('bibo_send_message', {
@@ -178,6 +184,7 @@ export function createSocialController(ctx) {
   }
 
   function sendSignal(event, payload) {
+    if (payload?.to && isAmbientPeer(payload.to)) return;
     const channel = getChannel();
     if (!channel) return;
     try {
@@ -508,14 +515,16 @@ export function createSocialController(ctx) {
   async function reportPlayer(targetId, reason = 'spam') {
     const { myId } = getIdentity();
     if (!targetId || targetId === myId) return;
-    try {
-      const sb = await getSupabaseClient();
-      await sb.from('map_reports').insert({
-        reporter_id: myId,
-        target_id: targetId,
-        reason,
-      });
-    } catch {}
+    if (!isAmbientPeer(targetId)) {
+      try {
+        const sb = await getSupabaseClient();
+        await sb.from('map_reports').insert({
+          reporter_id: myId,
+          target_id: targetId,
+          reason,
+        });
+      } catch {}
+    }
     blockPlayer(targetId);
     showToast('Reported & blocked');
   }

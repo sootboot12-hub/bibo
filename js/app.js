@@ -1,6 +1,7 @@
 // bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker, Summits & Multiplayer
-import { createSocialController } from './social.js?v=125';
+import { createSocialController } from './social.js?v=134';
 import { createSummitController, makePeakKey } from './summits.js?v=133';
+import { createAmbientWalkers, isAmbientId } from './ambient-walkers.js?v=134';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -1102,8 +1103,50 @@ function placeUserPin(lng, lat) {
 // ---------------- Live Peers & Social Controller ----------------
 
 const peers = new Map();
+const realPeers = new Map();
 const peerMarkers = new Map();
 let channelConnected = false;
+
+const ambientWalkers = createAmbientWalkers({
+  maxWalkers: 5,
+  minDistM: 2000,
+  maxDistM: 4000,
+  haversineM,
+});
+let ambientTimerId = null;
+
+function rebuildPeersAndMarkers() {
+  peers.clear();
+  for (const [id, p] of realPeers.entries()) {
+    peers.set(id, p);
+  }
+  const refPos = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+  if (refPos && !isAutomatedBrowser()) {
+    const ambList = ambientWalkers.tick(refPos, {
+      realPeerCount: realPeers.size,
+      areaPeak: areaHighestPeak,
+    });
+    for (const w of ambList) {
+      if (!peers.has(w.id)) peers.set(w.id, w);
+    }
+  }
+  syncPeerMarkers();
+}
+
+function startAmbientWalkersLoop() {
+  if (ambientTimerId !== null || isAutomatedBrowser()) return;
+  ambientTimerId = setInterval(() => {
+    if (!isPageActive() || !hasRealGps || !mapLoaded) return;
+    rebuildPeersAndMarkers();
+  }, 1200);
+}
+
+function stopAmbientWalkersLoop() {
+  if (ambientTimerId !== null) {
+    clearInterval(ambientTimerId);
+    ambientTimerId = null;
+  }
+}
 
 const tabId = genId();
 let parentHidden = false;
@@ -1302,12 +1345,20 @@ function syncPeerMarkers() {
         socialCtrl.openPlayerCard(id);
       });
       const marker = new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map);
-      entry = { marker, el, img, label };
+      entry = { marker, el, img, label, avatarSrc: '', labelText: '' };
       peerMarkers.set(id, entry);
     }
     entry.el.classList.toggle('friend', socialCtrl.isFriend(id));
-    entry.img.src = p.avatarUrl || DEFAULT_AVATAR;
-    entry.label.textContent = p.name || 'Walker';
+    const nextAvatar = p.avatarUrl || DEFAULT_AVATAR;
+    if (entry.avatarSrc !== nextAvatar) {
+      entry.avatarSrc = nextAvatar;
+      entry.img.src = nextAvatar;
+    }
+    const nextLabel = p.name || 'Walker';
+    if (entry.labelText !== nextLabel) {
+      entry.labelText = nextLabel;
+      entry.label.textContent = nextLabel;
+    }
     entry.marker.setLngLat([p.lng, p.lat]);
 
     // Prevent peers in the exact same spot from hiding completely under your own pin
@@ -1615,7 +1666,7 @@ async function connectRealtimeChannel() {
       .on('presence', { event: 'sync' }, () => {
         if (channel !== ch) return;
         const state = ch.presenceState();
-        peers.clear();
+        realPeers.clear();
         for (const key of Object.keys(state)) {
           if (key === myId) continue;
           const list = state[key];
@@ -1632,7 +1683,7 @@ async function connectRealtimeChannel() {
             highestEle: Number(latest.highestEle || 0),
             ts: Number(latest.ts) || Date.now(),
           };
-          peers.set(p.id, p);
+          realPeers.set(p.id, p);
           if (socialCtrl.social.friends[p.id]) {
             socialCtrl.social.friends[p.id] = {
               ...socialCtrl.social.friends[p.id],
@@ -1645,8 +1696,8 @@ async function connectRealtimeChannel() {
           }
         }
         socialCtrl.persistSocial();
-        syncPeerMarkers();
-        const summaryIds = [...peers.keys(), ...Object.keys(socialCtrl.social.friends)];
+        rebuildPeersAndMarkers();
+        const summaryIds = [...realPeers.keys(), ...Object.keys(socialCtrl.social.friends)].filter((id) => !isAmbientId(id));
         if (summaryIds.length) summitCtrl.fetchPeerSummaries(summaryIds);
         if (socialCtrl.isPanelOpen() && !socialCtrl.isViewingThread()) socialCtrl.renderPanel();
       })
@@ -3586,6 +3637,10 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
   }
 
   placeUserPin(lng, lat);
+  if (firstFix) {
+    rebuildPeersAndMarkers();
+    startAmbientWalkersLoop();
+  }
   refreshAreaHighestPeak(lng, lat);
   if (firstFix) socialCtrl.persistPlayerProfile(lng, lat);
 
@@ -3749,6 +3804,7 @@ try {
 function pauseSession({ unload = false } = {}) {
   if (unload) pageUnloading = true;
   stopGeoWatch();
+  stopAmbientWalkersLoop();
   untrackPresence();
   // Only revoke server spawn pass on full unload so brief app/tab switches
   // keep the 20-minute pass and instantly reappear in Realtime presence on return.
@@ -3771,6 +3827,10 @@ async function resumeSession({ claim = true } = {}) {
   }
   if (!isPageActive()) return;
   startGeoWatch();
+  if (hasRealGps) {
+    rebuildPeersAndMarkers();
+    startAmbientWalkersLoop();
+  }
   socialCtrl.syncFromSupabase();
   if (STRICT_REAL_DEVICE_GATE && hasRealGps && !isDeviceVerified()) {
     const ok = await verifyRealDeviceForSpawn(myLngLat[0], myLngLat[1], lastGpsAccuracy, { force: true });
@@ -3849,6 +3909,8 @@ map.once('load', () => {
   if (hasRealGps && lastRealGpsLngLat) {
     placeUserPin(lastRealGpsLngLat[0], lastRealGpsLngLat[1]);
     setGpsRadarState('hidden');
+    rebuildPeersAndMarkers();
+    startAmbientWalkersLoop();
   } else if (!initialSharedLoc && !isAutomatedBrowser()) {
     const gpsLocating = document.getElementById('gps-locate-btn')?.dataset.locating === '1';
     setGpsRadarState(gpsLocating || geoWatchId !== null ? 'searching' : 'retry');
