@@ -30,44 +30,162 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=125" rel="stylesheet" />
+  <link href="./css/app.css?v=126" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WCX7K2C5" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
-  <!-- Minimal Startup Overlay (dismisses immediately when map is ready) -->
+  <!-- Visual Hiker Startup Overlay (dismisses immediately when map is ready) -->
   <div id="bibo-loader" class="bibo-loader" role="status" aria-live="polite" aria-label="Loading bibo.run">
+    <div class="loader-scene-card" aria-hidden="true">
+      <svg class="loader-scene-svg" viewBox="0 0 300 184" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Warm sky & subtle contour arcs -->
+        <rect width="300" height="184" fill="#fffaf0" />
+        <g stroke="#141914" stroke-opacity="0.07" stroke-width="1.4">
+          <ellipse cx="222" cy="144" rx="138" ry="62" />
+          <ellipse cx="222" cy="144" rx="106" ry="46" />
+          <ellipse cx="222" cy="144" rx="74" ry="31" />
+        </g>
+
+        <!-- Rising sun & drifting clouds -->
+        <circle class="loader-sun" cx="86" cy="40" r="15" fill="#f4b400" stroke="#141914" stroke-width="2.5" />
+        <g class="loader-cloud loader-cloud-1" fill="#f4eee2" stroke="#141914" stroke-width="2">
+          <path d="M120 37h26a6.5 6.5 0 0 0-1-13 9 9 0 0 0-17-2 5.5 5.5 0 0 0-8 15Z" />
+        </g>
+        <g class="loader-cloud loader-cloud-2" fill="#f4eee2" stroke="#141914" stroke-width="2">
+          <path d="M238 46h24a6 6 0 0 0-1-12 8 8 0 0 0-15-1 5 5 0 0 0-8 13Z" />
+        </g>
+
+        <!-- Distant back ridge -->
+        <path d="M-4 152 L54 88 L98 118 L142 74 L182 114 L236 86 L304 146 L304 188 L-4 188 Z" fill="#e6decb" stroke="#141914" stroke-width="2.5" stroke-linejoin="round" />
+
+        <!-- Hero Highest Peak -->
+        <path d="M96 184 L196 42 L298 184 Z" fill="#f4eee2" stroke="#141914" stroke-width="3" stroke-linejoin="round" />
+        <!-- Shaded east slope -->
+        <path d="M196 42 L232 184 L298 184 Z" fill="#dfd5be" stroke="#141914" stroke-width="2.5" stroke-linejoin="round" />
+        <!-- Crisp snowcap -->
+        <path d="M196 42 L219 75 L205 69 L196 80 L185 68 L172 76 Z" fill="#ffffff" stroke="#141914" stroke-width="2.5" stroke-linejoin="round" />
+
+        <!-- Waving Gold Summit Flag -->
+        <g class="loader-flag" transform="translate(196 42)">
+          <line x1="0" y1="0" x2="0" y2="-26" stroke="#141914" stroke-width="3" stroke-linecap="square" />
+          <path class="loader-flag-cloth" d="M1 -25 L23 -18 L1 -11 Z" fill="#f4b400" stroke="#141914" stroke-width="2.3" stroke-linejoin="round" />
+        </g>
+
+        <!-- Foreground valley meadow & alpine pines -->
+        <path d="M-4 144 Q74 128 148 150 T304 156 L304 188 L-4 188 Z" fill="#e9e1cf" stroke="#141914" stroke-width="2.5" />
+        <g fill="#1f6e43" stroke="#141914" stroke-width="2" stroke-linejoin="round">
+          <path d="M24 146 L33 122 L42 146 Z" />
+          <path d="M38 150 L45 130 L52 150 Z" />
+          <path d="M106 144 L114 121 L122 144 Z" />
+          <path d="M262 156 L271 131 L280 156 Z" />
+          <path d="M276 160 L283 140 L290 160 Z" />
+        </g>
+
+        <!-- Winding Blaze-Orange Trail from GPS start up to Summit -->
+        <path
+          class="loader-trail-bg"
+          d="M52 162 C92 162, 108 140, 140 132 C164 126, 152 108, 174 96 C190 87, 184 68, 195 50"
+          stroke="#141914"
+          stroke-width="6"
+          stroke-linecap="round"
+          stroke-opacity="0.14"
+        />
+        <path
+          id="loader-trail-active"
+          class="loader-trail-active"
+          d="M52 162 C92 162, 108 140, 140 132 C164 126, 152 108, 174 96 C190 87, 184 68, 195 50"
+          stroke="#ff4d1a"
+          stroke-width="3.6"
+          stroke-linecap="round"
+          stroke-dasharray="6 5"
+        />
+
+        <!-- Start GPS Pulse Ring & Pin -->
+        <g transform="translate(52 162)">
+          <circle class="loader-gps-ring" cx="0" cy="0" r="10" stroke="#1f6e43" stroke-width="2" />
+          <circle cx="0" cy="0" r="5" fill="#1f6e43" stroke="#141914" stroke-width="2" />
+        </g>
+
+        <!-- Animated Hiker with Pack & Trekking Pole -->
+        <g class="loader-hiker">
+          <!-- Trekking pole -->
+          <line x1="8" y1="-8" x2="13" y2="5" stroke="#141914" stroke-width="2" stroke-linecap="round" />
+          <!-- Backpack -->
+          <rect x="-8.5" y="-14" width="6.5" height="9.5" rx="1.5" fill="#f4b400" stroke="#141914" stroke-width="2" />
+          <!-- Legs -->
+          <path d="M-1 -4 L-4.5 5 M1 -4 L5 4.5" stroke="#141914" stroke-width="2.4" stroke-linecap="round" />
+          <!-- Jacket torso -->
+          <path d="M-2.5 -14 L3.5 -14 L4.5 -4 L-2.5 -4 Z" fill="#ff4d1a" stroke="#141914" stroke-width="2" stroke-linejoin="round" />
+          <!-- Head & trail cap -->
+          <circle cx="1.5" cy="-19" r="3.6" fill="#141914" />
+          <path d="M-2 -21 L6.5 -21" stroke="#141914" stroke-width="2.2" stroke-linecap="round" />
+        </g>
+
+        <!-- Tiny crisp 5 KM radar badge -->
+        <g transform="translate(12 12)">
+          <rect x="0" y="0" width="44" height="19" rx="2" fill="#141914" />
+          <text x="22" y="13" text-anchor="middle" fill="#f4b400" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="800">5 KM</text>
+        </g>
+      </svg>
+    </div>
+
     <div class="loader-mark">
       <span class="loader-mark-box" aria-hidden="true">B</span>
       <span>bibo.run</span>
     </div>
-    <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
-    <div id="loader-status" class="loader-label t-shimmer" data-text="Loading map…">Loading map…</div>
+
+    <!-- Visual-only trail progress: GPS -> Trail -> Summit -->
+    <div class="loader-track" aria-hidden="true">
+      <span id="loader-node-gps" class="loader-node is-active" title="GPS">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="square">
+          <circle cx="12" cy="12" r="5" />
+          <line x1="12" y1="2" x2="12" y2="6" />
+          <line x1="12" y1="18" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="6" y2="12" />
+          <line x1="18" y1="12" x2="22" y2="12" />
+        </svg>
+      </span>
+      <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
+      <span id="loader-node-peak" class="loader-node" title="Peak">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3 2 20h20L12 3Zm0 4.8L16.2 15h-2.9l-1.3-2.2L10.4 15H7.8L12 7.8Z" />
+        </svg>
+      </span>
+    </div>
   </div>
   <script>
     (function () {
       var root = document.getElementById("bibo-loader");
       if (!root) return;
       var fill = document.getElementById("loader-bar-fill");
-      var statusEl = document.getElementById("loader-status");
+      var gpsNode = document.getElementById("loader-node-gps");
+      var peakNode = document.getElementById("loader-node-peak");
       var done = false;
       function dismiss() {
         if (done) return;
         done = true;
         if (fill) fill.style.width = "100%";
-        root.classList.add("exiting");
-        setTimeout(function () { root.remove(); }, 200);
+        if (gpsNode) gpsNode.classList.add("is-done");
+        if (peakNode) peakNode.classList.add("is-done");
+        setTimeout(function () {
+          root.classList.add("exiting");
+          setTimeout(function () { root.remove(); }, 220);
+        }, 90);
       }
       setTimeout(dismiss, 3200);
       window.__biboLoader = {
         setStage: function (name, st) {
           if (done) return;
           if (name === "map" && st === "done") dismiss();
-          else if (name === "gps" && st === "done" && fill) fill.style.width = "65%";
+          else if (name === "gps" && st === "done") {
+            if (fill) fill.style.width = "68%";
+            if (gpsNode) gpsNode.classList.add("is-done");
+          }
         },
-        setStatus: function (t) { if (!done && statusEl && t) { statusEl.textContent = t; statusEl.setAttribute("data-text", t); } },
+        setStatus: function () {},
         finish: dismiss,
       };
     })();
@@ -92,7 +210,7 @@
     </div>
     <div class="top-right-group">
       <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.125</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.126</span>
     </div>
   </div>
 
