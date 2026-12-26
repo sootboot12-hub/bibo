@@ -1,9 +1,11 @@
-// bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker & Multiplayer
-import { createSocialController } from './social.js?v=121';
+// bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker, Summits & Multiplayer
+import { createSocialController } from './social.js?v=125';
+import { createSummitController, makePeakKey } from './summits.js?v=125';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
 const AVATAR_BUCKET = 'bibo-avatars';
+const SUMMIT_BUCKET = 'bibo-summits';
 const TURNSTILE_SITE_KEY = '0x4AAAAAAG63Lkdf_hlMa3Wf';
 const STRICT_REAL_DEVICE_GATE = Boolean(TURNSTILE_SITE_KEY);
 const REALTIME_CHANNEL = STRICT_REAL_DEVICE_GATE ? 'bibo-world-map-v2' : 'bibo-world-map-v1';
@@ -85,7 +87,7 @@ function getGeoWorker() {
   if (geoWorkerBroken || typeof Worker === 'undefined') return null;
   if (geoWorker) return geoWorker;
   try {
-    geoWorker = new Worker('./js/geo-worker.js?v=118', { type: 'module' });
+    geoWorker = new Worker('./js/geo-worker.js?v=125', { type: 'module' });
     geoWorker.onmessage = (e) => {
       const { id, ok, result, error } = e.data || {};
       const entry = geoPending.get(id);
@@ -111,7 +113,7 @@ function getGeoWorker() {
 let peakModPromise = null;
 let routeModPromise = null;
 function loadPeakMod() {
-  return (peakModPromise ||= import('./peak-finder.js?v=118'));
+  return (peakModPromise ||= import('./peak-finder.js?v=125'));
 }
 function loadRouteMod() {
   return (routeModPromise ||= import('./astar-router.js?v=118'));
@@ -183,6 +185,31 @@ async function findHighestPeakOffThread(lng, lat, { radiusKm = 5, fallbackRadius
   return mod.findHighestPeakInArea(lng, lat, { radiusKm, fallbackRadiusKm });
 }
 
+async function findNextPeakOffThread(lng, lat, opts = {}) {
+  const worker = getGeoWorker();
+  if (worker) {
+    try {
+      const id = ++geoTaskSeq;
+      return await new Promise((resolve, reject) => {
+        geoPending.set(id, { resolve, reject });
+        worker.postMessage({
+          id,
+          type: 'findNextPeak',
+          lng,
+          lat,
+          mode: opts.mode || 'higher',
+          currentPeak: opts.currentPeak || null,
+          excludePeaks: opts.excludePeaks || [],
+          minEle: opts.minEle,
+          radiiKm: opts.radiiKm,
+        });
+      });
+    } catch {}
+  }
+  const mod = await loadPeakMod();
+  return mod.findNextPeakInArea(lng, lat, opts);
+}
+
 async function findClosestRouteOffThread(startLngLat, goalLngLat) {
   const worker = getGeoWorker();
   if (worker) {
@@ -207,8 +234,6 @@ if (!myId) {
 }
 let myName = storageGet(STORE.name) || `Walker-${myId.slice(0, 4).toUpperCase()}`;
 let currentAvatarUrl = storageGet(STORE.avatar) || DEFAULT_AVATAR;
-
-const summitLog = loadJson(STORE.summits, {}); // key -> { name, ele, ts }
 
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -347,43 +372,12 @@ if (installAppBtn) {
 
 const nameChip = document.getElementById('name-chip');
 const nameEditInput = document.getElementById('name-edit-input');
-const summitBadge = document.getElementById('summit-badge');
 const avatarImg = document.getElementById('avatar-img');
 const avatarBtn = document.getElementById('avatar-btn');
 const avatarInput = document.getElementById('avatar-input');
 
 if (nameChip) nameChip.textContent = myName;
 if (avatarImg) avatarImg.src = currentAvatarUrl;
-
-let lastSummitCount = -1;
-function renderSummitBadge() {
-  if (!summitBadge) return;
-  const count = Object.keys(summitLog).length;
-  summitBadge.textContent = `⛰ ${count}`;
-  summitBadge.classList.toggle('hidden', count <= 0);
-  summitBadge.title = count === 1 ? '1 summit reached' : `${count} summits reached`;
-  if (lastSummitCount >= 0 && count > lastSummitCount) {
-    popBadge(summitBadge);
-  }
-  lastSummitCount = count;
-}
-renderSummitBadge();
-
-function recordSummitCheckIn(peak) {
-  if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
-  const day = new Date().toISOString().slice(0, 10);
-  const key = `${day}:${Number(peak.lat).toFixed(3)},${Number(peak.lng).toFixed(3)}`;
-  if (summitLog[key]) return;
-  summitLog[key] = {
-    name: peak.name || 'Area Peak',
-    ele: Math.round(peak.ele || 0),
-    ts: Date.now(),
-  };
-  saveJson(STORE.summits, summitLog);
-  renderSummitBadge();
-  const ele = formatElevationM(peak.ele);
-  showToast(`⛰ SUMMIT REACHED! ${peak.name || 'Area Peak'}${ele ? ` (${ele})` : ''}`, 4200);
-}
 
 let userMarker = null;
 let userPinEl = null;
@@ -709,6 +703,13 @@ const socialCtrl = createSocialController({
       lat: live.lat,
     });
   },
+  getPeerSummary: (peerId, live) => summitCtrl?.getPeerSummary(peerId, live) || null,
+  onOpenPeakFromChat: (peak) => {
+    if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
+    map.flyTo({ center: [peak.lng, peak.lat], zoom: 14.5, speed: 1.5 });
+    summitCtrl?.openPeakRegister(peak);
+  },
+  closeOtherOverlays: (except) => closeOtherOverlays(except),
   showToast,
   haversineM,
   formatDist,
@@ -717,6 +718,73 @@ const socialCtrl = createSocialController({
   genId,
   loadJson,
   saveJson,
+});
+
+function closeOtherOverlays(except = '') {
+  if (except !== 'search' && searchOpen) closeSearchPanel();
+  if (except !== 'share' && shareCardOpen) { closeShareCard(); updatePointActionBar(); }
+  if (except !== 'social' && socialCtrl.isPanelOpen()) socialCtrl.closePanel();
+  if (except !== 'player' && socialCtrl.getSelectedPeerId()) closePlayerCard({ resetFocus: true });
+  if (except !== 'summitModal' && summitCtrl?.isSummitModalOpen()) summitCtrl.closeSummitModal();
+  if (except !== 'peakCard' && summitCtrl?.isPeakCardOpen()) summitCtrl.closePeakRegister();
+  if (except !== 'passport' && summitCtrl?.isPassportOpen()) summitCtrl.closePassport();
+}
+
+const summitCtrl = createSummitController({
+  supabaseUrl: SUPABASE_URL,
+  supabaseKey: SUPABASE_KEY,
+  summitBucket: SUMMIT_BUCKET,
+  defaultAvatar: DEFAULT_AVATAR,
+  storageKey: STORE.summits,
+  map,
+  getIdentity: () => ({ myId, myName, currentAvatarUrl }),
+  getAuthToken: () => authAccessToken,
+  ensureAuthSession,
+  verifyRealDeviceForSpawn,
+  callVerifyDevice,
+  isDeviceVerified,
+  getGpsState: () => ({ myLngLat, lastRealGpsLngLat, hasRealGps, lastGpsAccuracy }),
+  getActiveWalk: () => activeWalk,
+  getChannel: () => channel,
+  isFriend: (id) => socialCtrl.isFriend(id),
+  getFriends: () =>
+    Object.keys(socialCtrl.social.friends)
+      .filter((id) => !socialCtrl.social.blocked[id])
+      .map((id) => socialCtrl.getPeerProfile(id)),
+  getPeerProfile: (id) => socialCtrl.getPeerProfile(id),
+  sendSummitToFriend: (peerId, record) => socialCtrl.sendSummitToFriend(peerId, record),
+  openAnimatedSurface,
+  closeAnimatedSurface,
+  popBadge,
+  closeOtherOverlays,
+  onStartWalkBack: (originLngLat) => {
+    startWalkToTarget({
+      kind: 'point',
+      name: 'Start Point (Walk Back)',
+      lng: originLngLat[0],
+      lat: originLngLat[1],
+    });
+  },
+  onStartNextPeak: (mode, currentPeak, excludePeaks) => {
+    activateNextPeakQuest(mode, currentPeak, excludePeaks);
+  },
+  onWalkToPeak: (peak) => {
+    startWalkToPeakTarget(peak);
+  },
+  onTriggerFindPeak: () => activateFindPeakAndRoute(),
+  onPeakCrownLoaded: (peakKey, peakMeta) => updatePeakPinCrown(peakKey, peakMeta),
+  onStatsChanged: () => {
+    trackPresence();
+    renderFindPeakButton();
+  },
+  showToast,
+  haversineM,
+  formatElevationM,
+  formatPeakDistance,
+  formatCoords,
+  loadJson,
+  saveJson,
+  genId,
 });
 
 function syncPeerMarkers() {
@@ -872,9 +940,10 @@ async function ensureAuthSession() {
         }
       }
       try { await sb.realtime.setAuth(authAccessToken); } catch {}
-      // Sync offline friend requests & messages once identity is confirmed
+      // Sync offline friend requests, messages & Summit Passport once identity is confirmed
       socialCtrl.persistPlayerProfile(hasRealGps ? myLngLat[0] : null, hasRealGps ? myLngLat[1] : null);
       socialCtrl.syncFromSupabase();
+      summitCtrl.syncPassportFromSupabase();
       return session;
     } finally {
       authInFlight = null;
@@ -982,12 +1051,15 @@ function sendDeviceLeave() {
 async function trackPresence() {
   if (!channel || !channelConnected || !isPageActive() || !canSpawnBibo()) return;
   try {
+    const myStats = summitCtrl?.computeStats?.() || { summitCount: 0, highestEle: 0 };
     await channel.track({
       id: myId,
       name: myName.slice(0, 24),
       avatarUrl: currentAvatarUrl,
       lng: myLngLat[0],
       lat: myLngLat[1],
+      summits: myStats.summitCount || 0,
+      highestEle: myStats.highestEle || 0,
       ts: Date.now(),
     });
   } catch {}
@@ -1067,6 +1139,8 @@ async function connectRealtimeChannel() {
             avatarUrl: typeof latest.avatarUrl === 'string' ? latest.avatarUrl : DEFAULT_AVATAR,
             lng: Number(latest.lng),
             lat: Number(latest.lat),
+            summits: Number(latest.summits || 0),
+            highestEle: Number(latest.highestEle || 0),
             ts: Number(latest.ts) || Date.now(),
           };
           peers.set(p.id, p);
@@ -1083,11 +1157,15 @@ async function connectRealtimeChannel() {
         }
         socialCtrl.persistSocial();
         syncPeerMarkers();
+        const summaryIds = [...peers.keys(), ...Object.keys(socialCtrl.social.friends)];
+        if (summaryIds.length) summitCtrl.fetchPeerSummaries(summaryIds);
         if (socialCtrl.isPanelOpen() && !socialCtrl.isViewingThread()) socialCtrl.renderPanel();
       })
       .on('broadcast', { event: 'friend_request' }, ({ payload }) => socialCtrl.handleIncomingFriendRequest(payload))
       .on('broadcast', { event: 'friend_accept' }, ({ payload }) => socialCtrl.handleIncomingFriendAccept(payload))
       .on('broadcast', { event: 'dm' }, ({ payload }) => socialCtrl.handleIncomingDm(payload))
+      .on('broadcast', { event: 'summit_flare' }, ({ payload }) => summitCtrl.handleIncomingSummitFlare(payload))
+      .on('broadcast', { event: 'summit_cheer' }, ({ payload }) => summitCtrl.handleIncomingSummitCheer(payload))
       .subscribe(async (status) => {
         if (channel !== ch) return;
         channelConnected = status === 'SUBSCRIBED';
@@ -1149,10 +1227,12 @@ let lastPeakQueryLngLat = null;
 let peakQuerySeq = 0;
 
 // Unified active walk state: supports 'peak', 'point', or 'peer' destinations!
-let activeWalk = null; // { kind: 'peak'|'point'|'peer', target: { name, lng, lat, ele?, peerId? }, route, origin, radiusCenter?, liveProgress? }
+let activeWalk = null; // { kind: 'peak'|'point'|'peer', target: { name, lng, lat, ele?, peerId? }, route, origin, radiusCenter?, radiusKm?, startedAt?, trackedDistM?, lastTrackLngLat?, summited?, liveProgress? }
 let peakMarker = null;
 let peakPinEl = null;
 let peakPinLabelEl = null;
+let peakPinCrownEl = null;
+let peakMarkerKey = '';
 let routeSeq = 0;
 let findPeakBusy = false;
 let pendingFindPeakAction = false;
@@ -1175,7 +1255,7 @@ function buildCircleRingCoords(centerLngLat, radiusM, steps = 72) {
   return ring;
 }
 
-function buildPeakRadiusGeoJson(centerLngLat) {
+function buildPeakRadiusGeoJson(centerLngLat, radiusM = PEAK_RADIUS_M) {
   if (!centerLngLat) return { type: 'FeatureCollection', features: [] };
   return {
     type: 'FeatureCollection',
@@ -1183,7 +1263,7 @@ function buildPeakRadiusGeoJson(centerLngLat) {
       {
         type: 'Feature',
         properties: { kind: 'radius' },
-        geometry: { type: 'Polygon', coordinates: [buildCircleRingCoords(centerLngLat, PEAK_RADIUS_M)] },
+        geometry: { type: 'Polygon', coordinates: [buildCircleRingCoords(centerLngLat, radiusM)] },
       },
     ],
   };
@@ -1378,10 +1458,10 @@ function ensurePeakRouteLayers() {
   } catch {}
 }
 
-function renderPeakRadiusOnMap(centerLngLat) {
+function renderPeakRadiusOnMap(centerLngLat, radiusM = PEAK_RADIUS_M) {
   ensurePeakRouteLayers();
   try {
-    map.getSource?.(PEAK_RADIUS_SOURCE)?.setData?.(buildPeakRadiusGeoJson(centerLngLat));
+    map.getSource?.(PEAK_RADIUS_SOURCE)?.setData?.(buildPeakRadiusGeoJson(centerLngLat, radiusM));
   } catch {}
 }
 
@@ -1390,8 +1470,9 @@ function renderActiveWalkOnMap(walk, liveLngLat = null) {
   if (!walk) return;
   const startPos = liveLngLat || walk.origin;
   const goalPos = [walk.target.lng, walk.target.lat];
-  if (walk.kind === 'peak') {
-    renderPeakRadiusOnMap(walk.radiusCenter || startPos);
+  if (walk.kind === 'peak' && walk.radiusCenter) {
+    const radM = Number.isFinite(walk.radiusKm) ? walk.radiusKm * 1000 : PEAK_RADIUS_M;
+    renderPeakRadiusOnMap(walk.radiusCenter, radM);
   } else {
     renderPeakRadiusOnMap(null);
   }
@@ -1415,17 +1496,39 @@ function renderPartialPeakRouteOnMap(partialCoords) {
   } catch {}
 }
 
+function updatePeakPinCrown(peakKey, peakMeta) {
+  if (!peakPinCrownEl || !peakKey || peakKey !== peakMarkerKey) return;
+  if (!peakMeta) {
+    peakPinCrownEl.classList.add('hidden');
+    peakPinCrownEl.textContent = '';
+    return;
+  }
+  const kingName = peakMeta.king_player_name || peakMeta.first_player_name || '';
+  if (!kingName) {
+    peakPinCrownEl.classList.add('hidden');
+    return;
+  }
+  const isMulti = Number(peakMeta.king_count || 1) > 1;
+  peakPinCrownEl.textContent = isMulti
+    ? `👑 ${kingName} (${peakMeta.king_count}×)`
+    : `★ ${kingName}`;
+  peakPinCrownEl.classList.remove('hidden');
+}
+
 function placePeakMarker(peak) {
   if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat)) return;
   const displayName = peak.name || 'Area Peak';
   const eleText = formatElevationM(peak.ele);
   const labelText = eleText ? `${displayName} (${eleText})` : displayName;
+  peakMarkerKey = makePeakKey(peak.lng, peak.lat);
   if (!peakMarker) {
     const el = document.createElement('div');
     el.className = 'peak-pin';
     peakPinEl = el;
     const inner = document.createElement('div');
     inner.className = 'point-pin-inner';
+    peakPinCrownEl = document.createElement('span');
+    peakPinCrownEl.className = 'peak-crown-chip hidden';
     peakPinLabelEl = document.createElement('span');
     peakPinLabelEl.className = 'pin-label';
     const head = document.createElement('div');
@@ -1443,13 +1546,13 @@ function placePeakMarker(peak) {
     head.appendChild(svg);
     const stem = document.createElement('span');
     stem.className = 'point-pin-stem';
-    inner.append(peakPinLabelEl, head, stem);
+    inner.append(peakPinCrownEl, peakPinLabelEl, head, stem);
     el.appendChild(inner);
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       if (activeWalk?.kind === 'peak') {
         focusPeakSummit(activeWalk.target, { fly: false });
-        showToast(`Selected peak: ${activeWalk.target.name || 'Area Peak'}`);
+        summitCtrl.openPeakRegister(activeWalk.target);
       }
     });
     peakMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
@@ -1457,8 +1560,15 @@ function placePeakMarker(peak) {
       .addTo(map);
   } else {
     peakMarker.setLngLat([peak.lng, peak.lat]);
+    if (peakPinCrownEl) {
+      peakPinCrownEl.classList.add('hidden');
+      peakPinCrownEl.textContent = '';
+    }
   }
   if (peakPinLabelEl) peakPinLabelEl.textContent = labelText;
+  summitCtrl.fetchPeakRegister(peakMarkerKey).then((reg) => {
+    if (reg?.peak) updatePeakPinCrown(peakMarkerKey, reg.peak);
+  });
 }
 
 function focusPeakSummit(peak, { fly = false } = {}) {
@@ -1607,8 +1717,14 @@ function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {})
     peakMarker = null;
     peakPinEl = null;
     peakPinLabelEl = null;
+    peakPinCrownEl = null;
+    peakMarkerKey = '';
   }
-  renderPeakRadiusOnMap(activeWalk?.radiusCenter || startLngLat);
+  if (activeWalk?.radiusCenter) {
+    renderPeakRadiusOnMap(activeWalk.radiusCenter, (activeWalk.radiusKm || PEAK_RADIUS_KM) * 1000);
+  } else {
+    renderPeakRadiusOnMap(null);
+  }
   renderPartialPeakRouteOnMap([]);
   renderFindPeakButton();
   map.flyTo({ center: startLngLat, zoom: 16, pitch: glidePitch, bearing: 0, duration: 800, essential: true });
@@ -1669,6 +1785,8 @@ function clearPeakRoute() {
     peakMarker = null;
     peakPinEl = null;
     peakPinLabelEl = null;
+    peakPinCrownEl = null;
+    peakMarkerKey = '';
   }
   try {
     map.getSource?.(PEAK_ROUTE_SOURCE)?.setData?.({ type: 'FeatureCollection', features: [] });
@@ -1684,8 +1802,10 @@ function renderFindPeakButton() {
   if (!findPeakBtn) return;
   const walkActive = Boolean(activeWalk);
   const shownPeak = activeWalk?.kind === 'peak' ? activeWalk.target : areaHighestPeak;
+  const isSummitedWalk = Boolean(activeWalk?.kind === 'peak' && activeWalk.summited);
 
-  findPeakBtn.classList.toggle('active', walkActive);
+  findPeakBtn.classList.toggle('active', walkActive && !isSummitedWalk);
+  findPeakBtn.classList.toggle('summited', isSummitedWalk);
   findPeakBtn.dataset.busy = findPeakBusy ? '1' : '0';
   if (clearPeakRouteBtn) clearPeakRouteBtn.classList.toggle('hidden', !walkActive);
 
@@ -1702,6 +1822,12 @@ function renderFindPeakButton() {
     if (findPeakSub) {
       findPeakSub.textContent = activeWalk?.target?.name || shownPeak?.name || 'SCANNING AREA...';
     }
+    return;
+  }
+
+  if (isSummitedWalk) {
+    setShimmerText(findPeakTitle, `SUMMITTED ✓ · ${activeWalk.target.name || 'Peak'}`, false);
+    if (findPeakSub) findPeakSub.textContent = 'TAP FOR NEXT PEAK / WALK BACK';
     return;
   }
 
@@ -1741,6 +1867,12 @@ function renderFindPeakButton() {
   const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
   const distM = refLngLat ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat]) : shownPeak.distM;
   const distText = formatPeakDistance(distM);
+  const alreadyConquered = summitCtrl.hasClaimedPeakToday(makePeakKey(shownPeak.lng, shownPeak.lat));
+  if (alreadyConquered && Number.isFinite(distM) && distM <= 120) {
+    setShimmerText(findPeakTitle, 'NEXT HIGHER →', false);
+    if (findPeakSub) findPeakSub.textContent = `${displayName} CONQUERED ✓`;
+    return;
+  }
   setShimmerText(findPeakTitle, 'FIND PEAK', false);
   if (findPeakSub) {
     findPeakSub.textContent = distText
@@ -1776,16 +1908,35 @@ function prefetchRouteForPeak(originLngLat, peak) {
 
 async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return areaHighestPeak;
-  // Update live walk tracker progress & summit check-in on every GPS fix!
+  // Update live walk telemetry, route progress & verified summit check-in on every GPS fix!
   if (activeWalk && !peakAnimStage) {
+    if (Array.isArray(activeWalk.lastTrackLngLat)) {
+      const stepM = haversineM(activeWalk.lastTrackLngLat, [lng, lat]);
+      if (stepM >= 5 && stepM <= 140) {
+        activeWalk.trackedDistM = (activeWalk.trackedDistM || 0) + stepM;
+        activeWalk.lastTrackLngLat = [lng, lat];
+      } else if (stepM > 140) {
+        activeWalk.lastTrackLngLat = [lng, lat];
+      }
+    } else {
+      activeWalk.lastTrackLngLat = [lng, lat];
+    }
     renderActiveWalkOnMap(activeWalk, [lng, lat]);
     renderFindPeakButton();
     if (
       activeWalk.kind === 'peak' &&
+      !activeWalk.summited &&
       lastGpsAccuracy <= 80 &&
       haversineM([lng, lat], [activeWalk.target.lng, activeWalk.target.lat]) <= 45
     ) {
-      recordSummitCheckIn(activeWalk.target);
+      activeWalk.summited = true;
+      if (peakPinEl) {
+        peakPinEl.classList.remove('summited-burst');
+        void peakPinEl.offsetWidth;
+        peakPinEl.classList.add('summited-burst');
+      }
+      renderFindPeakButton();
+      summitCtrl.claimSummit(activeWalk.target, { walk: activeWalk, manual: false });
     }
   }
   const stillInRadius = Boolean(
@@ -1841,10 +1992,22 @@ async function startWalkToTarget(target) {
     peakMarker = null;
     peakPinEl = null;
     peakPinLabelEl = null;
+    peakPinCrownEl = null;
+    peakMarkerKey = '';
   }
 
   findPeakBusy = true;
-  activeWalk = { kind: target.kind || 'point', target, route: null, origin: [refLngLat[0], refLngLat[1]], liveProgress: null };
+  activeWalk = {
+    kind: target.kind || 'point',
+    target,
+    route: null,
+    origin: [refLngLat[0], refLngLat[1]],
+    startedAt: Date.now(),
+    trackedDistM: 0,
+    lastTrackLngLat: [refLngLat[0], refLngLat[1]],
+    summited: false,
+    liveProgress: null,
+  };
   renderFindPeakButton();
 
   const seq = ++routeSeq;
@@ -1853,11 +2016,8 @@ async function startWalkToTarget(target) {
     if (seq !== routeSeq) return;
 
     activeWalk = {
-      kind: target.kind || 'point',
-      target,
+      ...activeWalk,
       route,
-      origin: [refLngLat[0], refLngLat[1]],
-      liveProgress: null,
     };
     renderActiveWalkOnMap(activeWalk, refLngLat);
     fitMapToCoords([refLngLat, ...(route?.coords || []), [target.lng, target.lat]], { duration: 900 });
@@ -1908,6 +2068,11 @@ async function scoutPeakAroundPoint(lng, lat, label = 'Point') {
       route,
       origin: [lng, lat],
       radiusCenter: [lng, lat],
+      radiusKm: PEAK_RADIUS_KM,
+      startedAt: Date.now(),
+      trackedDistM: 0,
+      lastTrackLngLat: lastRealGpsLngLat ? [lastRealGpsLngLat[0], lastRealGpsLngLat[1]] : null,
+      summited: false,
       liveProgress: null,
     };
     placePeakMarker(peak);
@@ -1923,10 +2088,128 @@ async function scoutPeakAroundPoint(lng, lat, label = 'Point') {
   }
 }
 
+// Route directly to any specific peak (from Register, Passport, or Summit Flare)
+async function startWalkToPeakTarget(peak) {
+  if (!peak || !Number.isFinite(peak.lng) || !Number.isFinite(peak.lat) || findPeakBusy) return;
+  closeOtherOverlays();
+  const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+  if (!refLngLat) {
+    showToast('Enable GPS to hike to this peak');
+    locateUser({ fly: false, announce: true });
+    return;
+  }
+  cancelPeakCameraSequence({ finalize: false });
+  findPeakBusy = true;
+  renderFindPeakButton();
+  const seq = ++routeSeq;
+  try {
+    const distM = haversineM(refLngLat, [peak.lng, peak.lat]);
+    const route = distM <= 18000 ? await findClosestRouteOffThread(refLngLat, [peak.lng, peak.lat]) : null;
+    if (seq !== routeSeq) return;
+    activeWalk = {
+      kind: 'peak',
+      target: peak,
+      route,
+      origin: [refLngLat[0], refLngLat[1]],
+      radiusCenter: null,
+      radiusKm: null,
+      startedAt: Date.now(),
+      trackedDistM: 0,
+      lastTrackLngLat: [refLngLat[0], refLngLat[1]],
+      summited: false,
+      liveProgress: null,
+    };
+    const eleText = formatElevationM(peak.ele);
+    const toastMsg = route?.coords?.length >= 2
+      ? `${peak.name || 'Peak'}${eleText ? ` (${eleText})` : ''} · ${formatPeakDistance(route.distanceM)} walk`
+      : `${peak.name || 'Peak'}${eleText ? ` (${eleText})` : ''} · ${formatPeakDistance(distM)} away`;
+    findPeakBusy = false;
+    runPeakCameraSequence(refLngLat, peak, route, { toastMsg });
+  } finally {
+    findPeakBusy = false;
+    renderFindPeakButton();
+    syncFocusVisuals();
+  }
+}
+
+// Escalating "Next Higher Peak" (10 -> 25 -> 50 km) or Local Runner-Up Peak (#2/#3 in 5 km)
+async function activateNextPeakQuest(mode = 'higher', currentPeak = null, excludePeaks = []) {
+  if (findPeakBusy) return;
+  closeOtherOverlays();
+  const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
+  if (!refLngLat) {
+    showToast('Enable GPS to find the next peak');
+    locateUser({ fly: false, announce: true });
+    return;
+  }
+  cancelPeakCameraSequence({ finalize: false });
+  findPeakBusy = true;
+  if (findPeakTitle) {
+    setShimmerText(findPeakTitle, mode === 'runner_up' ? 'NEXT 5 KM...' : 'SCANNING 10–50 KM...', true);
+  }
+  if (findPeakSub) {
+    findPeakSub.textContent = mode === 'runner_up' ? 'FINDING RUNNER-UP PEAK' : 'HUNTING TALLER SUMMIT';
+  }
+  const seq = ++routeSeq;
+  try {
+    const nextPeak = await findNextPeakOffThread(refLngLat[0], refLngLat[1], {
+      mode,
+      currentPeak,
+      excludePeaks,
+      radiiKm: mode === 'runner_up' ? [5] : [10, 25, 50],
+    });
+    if (seq !== routeSeq) return;
+    if (!nextPeak) {
+      showToast(
+        mode === 'runner_up'
+          ? 'All distinct peaks within 5 km conquered!'
+          : '🏆 You conquered the highest peak within 50 km!',
+        4200
+      );
+      return;
+    }
+    const airDistM = haversineM(refLngLat, [nextPeak.lng, nextPeak.lat]);
+    const route = airDistM <= 18000 ? await findClosestRouteOffThread(refLngLat, [nextPeak.lng, nextPeak.lat]) : null;
+    if (seq !== routeSeq) return;
+
+    activeWalk = {
+      kind: 'peak',
+      target: nextPeak,
+      route,
+      origin: [refLngLat[0], refLngLat[1]],
+      radiusCenter: [refLngLat[0], refLngLat[1]],
+      radiusKm: nextPeak.searchRadiusKm || (mode === 'runner_up' ? 5 : 10),
+      startedAt: Date.now(),
+      trackedDistM: 0,
+      lastTrackLngLat: [refLngLat[0], refLngLat[1]],
+      summited: false,
+      liveProgress: null,
+    };
+    const displayName = nextPeak.name || 'Area Peak';
+    const eleText = formatElevationM(nextPeak.ele);
+    const tierTag = mode === 'runner_up' ? 'Next in 5 km' : `${nextPeak.searchRadiusKm || 10} km tier`;
+    const toastMsg = route?.coords?.length >= 2
+      ? `${tierTag}: ${displayName} (${eleText}) · ${formatPeakDistance(route.distanceM)} walk`
+      : `${tierTag}: ${displayName} (${eleText}) · ${formatPeakDistance(airDistM)} away`;
+
+    findPeakBusy = false;
+    runPeakCameraSequence(refLngLat, nextPeak, route, { toastMsg });
+  } finally {
+    findPeakBusy = false;
+    renderFindPeakButton();
+    syncFocusVisuals();
+  }
+}
+
 async function activateFindPeakAndRoute() {
   if (findPeakBusy) return;
-  if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
-  closeSearchPanel();
+  closeOtherOverlays();
+
+  // If user already summited the active peak, open the Summit Card for Next Higher / Walk Back!
+  if (activeWalk?.kind === 'peak' && activeWalk.summited) {
+    summitCtrl.claimSummit(activeWalk.target, { walk: activeWalk, manual: true });
+    return;
+  }
 
   // If currently walking a non-peak route (pin/friend), tapping the pill re-fits the active route!
   if (activeWalk && activeWalk.kind !== 'peak') {
@@ -1941,6 +2224,22 @@ async function activateFindPeakAndRoute() {
     showToast('Locating GPS to find highest peak...');
     locateUser({ fly: false, announce: true });
     return;
+  }
+
+  // If standing right on the 5 km highest peak already:
+  // - If unclaimed today -> claim it immediately!
+  // - If already claimed today -> seamlessly escalate to Next Higher Peak (10 -> 25 -> 50 km)!
+  if (areaHighestPeak) {
+    const distToAreaPeak = haversineM(refLngLat, [areaHighestPeak.lng, areaHighestPeak.lat]);
+    const alreadyToday = summitCtrl.hasClaimedPeakToday(makePeakKey(areaHighestPeak.lng, areaHighestPeak.lat));
+    if (distToAreaPeak <= 60 && !alreadyToday && lastGpsAccuracy <= 100) {
+      summitCtrl.claimSummit(areaHighestPeak, { walk: activeWalk, manual: true });
+      return;
+    }
+    if (distToAreaPeak <= 120 && alreadyToday) {
+      activateNextPeakQuest('higher', areaHighestPeak, summitCtrl.getUniqueConqueredPeaks());
+      return;
+    }
   }
 
   // Replay sequence if peak & route already active and user hasn't moved >150m
@@ -2012,6 +2311,11 @@ async function activateFindPeakAndRoute() {
       route,
       origin: [refLngLat[0], refLngLat[1]],
       radiusCenter: [refLngLat[0], refLngLat[1]],
+      radiusKm: PEAK_RADIUS_KM,
+      startedAt: Date.now(),
+      trackedDistM: 0,
+      lastTrackLngLat: [refLngLat[0], refLngLat[1]],
+      summited: false,
       liveProgress: null,
     };
 
@@ -2087,8 +2391,7 @@ function toggleSearchPanel() {
     closeSearchPanel();
     return;
   }
-  socialCtrl.closePanel();
-  closeShareCard();
+  closeOtherOverlays('search');
   searchOpen = true;
   openAnimatedSurface(searchPanel);
   openSearchBtn?.classList.add('active');
@@ -2385,9 +2688,7 @@ function focusPoint(lng, lat, { label = 'Pinned Point', sharedBy = null, fly = f
 }
 
 function openShareCard() {
-  if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
-  closeSearchPanel();
-  closePlayerCard({ resetFocus: false });
+  closeOtherOverlays('share');
   if (shareCard?._closeTimer) {
     clearTimeout(shareCard._closeTimer);
     shareCard._closeTimer = null;
@@ -2503,7 +2804,11 @@ function openShareCard() {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (searchOpen) closeSearchPanel();
+  if (summitCtrl.isLightboxOpen()) summitCtrl.closePhotoLightbox();
+  else if (summitCtrl.isSummitModalOpen()) summitCtrl.closeSummitModal();
+  else if (summitCtrl.isPeakCardOpen()) summitCtrl.closePeakRegister();
+  else if (summitCtrl.isPassportOpen()) summitCtrl.closePassport();
+  else if (searchOpen) closeSearchPanel();
   else if (shareCardOpen) { closeShareCard(); updatePointActionBar(); }
   else if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
   else if (socialCtrl.getSelectedPeerId()) closePlayerCard({ resetFocus: true });
@@ -2515,6 +2820,16 @@ shareLocBtn?.addEventListener('click', () => {
 });
 
 map.on('click', (e) => {
+  try {
+    if (map.getLayer?.('bibo-conquered-peaks-layer')) {
+      const hitFlags = map.queryRenderedFeatures(e.point, { layers: ['bibo-conquered-peaks-layer'] });
+      if (hitFlags && hitFlags.length) return;
+    }
+  } catch {}
+  if (summitCtrl.isLightboxOpen()) { summitCtrl.closePhotoLightbox(); return; }
+  if (summitCtrl.isSummitModalOpen()) { summitCtrl.closeSummitModal(); return; }
+  if (summitCtrl.isPeakCardOpen()) { summitCtrl.closePeakRegister(); return; }
+  if (summitCtrl.isPassportOpen()) { summitCtrl.closePassport(); return; }
   if (searchOpen) { closeSearchPanel(); return; }
   if (shareCardOpen) { closeShareCard(); updatePointActionBar(); return; }
   if (socialCtrl.getSelectedPeerId()) { closePlayerCard({ resetFocus: true }); return; }
@@ -2773,6 +3088,7 @@ map.once('load', () => {
   mapLoaded = true;
   window.__biboLoader?.setStage('map', 'done', 'MAP READY!');
   socialCtrl.updateBadges();
+  summitCtrl.refreshConqueredFlagsOnMap();
   if (hasRealGps && lastRealGpsLngLat) {
     placeUserPin(lastRealGpsLngLat[0], lastRealGpsLngLat[1]);
   }
@@ -2810,8 +3126,15 @@ updateChip?.addEventListener('click', () => {
 if ('serviceWorker' in navigator) {
   const showUpdateReady = (worker) => {
     waitingSw = worker;
-    // If idle (no active walk/chat), activate smoothly; otherwise show 1-tap Update chip!
-    if (!activeWalk && !socialCtrl.isPanelOpen() && worker) {
+    // If idle (no active walk/chat/summit flow), activate smoothly; otherwise show 1-tap Update chip!
+    if (
+      !activeWalk &&
+      !socialCtrl.isPanelOpen() &&
+      !summitCtrl.isSummitModalOpen() &&
+      !summitCtrl.isPassportOpen() &&
+      !summitCtrl.isPeakCardOpen() &&
+      worker
+    ) {
       worker.postMessage({ type: 'SKIP_WAITING' });
       return;
     }

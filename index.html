@@ -30,7 +30,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://pqrrgnvjocofeazswerw.supabase.co" crossorigin />
   <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link href="./css/app.css?v=121" rel="stylesheet" />
+  <link href="./css/app.css?v=125" rel="stylesheet" />
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 </head>
 <body>
@@ -92,9 +92,12 @@
     </div>
     <div class="top-right-group">
       <button id="update-chip" class="update-chip hidden" type="button" aria-label="Update available, tap to reload">UPDATE</button>
-      <span id="app-version" class="version-chip" aria-label="App version">v2.0.124</span>
+      <span id="app-version" class="version-chip" aria-label="App version">v2.0.125</span>
     </div>
   </div>
+
+  <!-- Live Summit Flare Notification Banner -->
+  <div id="flare-banner" class="flare-banner" role="status" aria-live="polite" aria-hidden="true" inert></div>
 
   <!-- Compact Place/Peak Search Drawer -->
   <div id="search-panel" class="search-panel" data-origin="top-left" role="search" aria-label="Search places or peaks" aria-hidden="true" inert>
@@ -135,16 +138,33 @@
     <button id="btn-point-clear" class="mini-btn" type="button" aria-label="Clear pin">✕</button>
   </div>
 
-  <!-- Selected Player & Share Sheets -->
+  <!-- Selected Player, Peak Register, Summit Celebration, Passport & Share Sheets -->
   <div id="player-card" class="player-card" role="dialog" aria-label="Player actions" aria-hidden="true" inert></div>
   <div id="share-card" class="share-card" role="dialog" aria-label="Share location with friends" aria-hidden="true" inert></div>
+  <div id="peak-card" class="peak-card" role="dialog" aria-label="Peak summit register" aria-hidden="true" inert></div>
+  <div id="summit-modal" class="summit-modal" role="dialog" aria-label="Summit claimed" aria-hidden="true" inert></div>
 
-  <!-- Bottom-Left Profile Frame + Inline Rename + Summit Counter -->
+  <!-- Clickable Summit Passport Drawer -->
+  <aside id="passport-panel" class="passport-panel" aria-label="Summit Passport" aria-hidden="true" inert>
+    <div class="panel-header">
+      <div class="panel-header-left">
+        <span>⛰ Summit Passport</span>
+        <span id="passport-rank" class="summit-pill gold">TRAILHEAD</span>
+      </div>
+      <button id="btn-close-passport" class="mini-btn" type="button" aria-label="Close passport">✕</button>
+    </div>
+    <div id="passport-body" class="panel-body"></div>
+  </aside>
+
+  <!-- Summit Photo Lightbox -->
+  <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-label="Summit photo preview" aria-hidden="true" inert></div>
+
+  <!-- Bottom-Left Profile Frame + Inline Rename + Clickable Summit Passport -->
   <div class="avatar-dock">
     <div class="name-row">
       <button id="name-chip" class="name-chip" type="button" title="Tap to rename">Player</button>
       <input id="name-edit-input" class="name-edit-input hidden" type="text" maxlength="24" aria-label="Edit display name" />
-      <span id="summit-badge" class="summit-badge hidden" aria-label="Summits reached">⛰ 0</span>
+      <button id="summit-badge" class="summit-badge empty" type="button" aria-label="Open summit passport" title="Open Summit Passport">⛰ 0</button>
     </div>
     <button id="avatar-btn" class="avatar-btn" type="button" aria-label="Change profile picture">
       <img id="avatar-img" src="./assets/art/bibo-app-icon.jpg" alt="Profile picture" />
@@ -197,6 +217,6 @@
   <div id="turnstile-slot" class="turnstile-slot" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=124"></script>
+  <script type="module" src="./js/app.js?v=125"></script>
 </body>
 </html>

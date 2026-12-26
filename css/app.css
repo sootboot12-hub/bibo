@@ -979,14 +979,35 @@ html, body {
   outline: none;
 }
 .summit-badge {
-  padding: 3px 6px;
+  padding: 3px 7px;
   background: var(--ink);
   color: var(--gold);
   border: 2px solid var(--gold);
   border-radius: 2px;
+  box-shadow: 0 2px 0 var(--ink);
+  font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 800;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--press-release) var(--press-ease),
+    box-shadow var(--press-release) var(--press-ease),
+    background-color var(--duration-quick) ease;
+}
+.summit-badge.empty {
+  background: rgba(244, 238, 226, 0.92);
+  color: var(--muted);
+  border-color: var(--ink);
+}
+.summit-badge.active {
+  background: var(--gold);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.summit-badge:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
 }
 .avatar-btn {
   position: relative;
@@ -1090,6 +1111,13 @@ html, body {
 }
 .find-peak-btn.active {
   background: var(--ink);
+  color: var(--gold);
+}
+.find-peak-btn.summited {
+  background: var(--pine);
+  color: var(--paper);
+}
+.find-peak-btn.summited .find-peak-sub {
   color: var(--gold);
 }
 .find-peak-btn.active .t-shimmer {
@@ -1438,12 +1466,614 @@ input:focus-visible {
   opacity: 0.7;
 }
 
+/* ---------------- Summit Completion, Register, Passport & Flare UI ---------------- */
+
+/* Peak Pin Crown Tag & Arrival Burst */
+.peak-crown-chip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 22px);
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: var(--gold);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 0 var(--ink);
+  z-index: 4;
+}
+.peak-pin.summited-burst .peak-pin-head {
+  animation: summitBurst 750ms var(--ease-bounce);
+  background: var(--pine);
+  color: var(--gold);
+}
+@keyframes summitBurst {
+  0%   { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 0 rgba(244, 180, 0, 0.85); }
+  45%  { transform: scale(1.28); box-shadow: 0 4px 0 var(--ink), 0 0 0 18px rgba(244, 180, 0, 0); }
+  100% { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 26px rgba(244, 180, 0, 0); }
+}
+
+/* Summit Chips & Pills */
+.summit-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.summit-pill.gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+.summit-pill.pine {
+  background: var(--pine);
+  color: #fff;
+}
+.player-summit-chip {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 5px;
+  background: var(--ink);
+  color: var(--gold);
+  border: 1.5px solid var(--gold);
+  border-radius: 2px;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.msg-summit-card {
+  gap: 5px;
+}
+.msg-summit-tag {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 2px 6px;
+  background: var(--ink);
+  color: var(--gold);
+  border-radius: 2px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* Live Summit Flare Notification Banner */
+.flare-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  width: min(372px, calc(100vw - 24px));
+  z-index: 36;
+  background: var(--ink);
+  color: var(--paper);
+  border: 2.5px solid var(--gold);
+  border-radius: 3px;
+  box-shadow: 0 5px 0 var(--ink);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%) translateY(-10px) scale(var(--toast-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--toast-open) var(--toast-ease),
+    opacity var(--toast-open) var(--toast-ease),
+    visibility 0s linear var(--toast-close);
+}
+.flare-banner.is-open {
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--toast-open) var(--toast-ease),
+    opacity var(--toast-open) var(--toast-ease),
+    visibility 0s linear 0s;
+}
+.flare-banner.is-closing {
+  transform: translateX(-50%) translateY(-8px) scale(var(--toast-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--toast-close) var(--toast-ease),
+    opacity var(--toast-close) var(--toast-ease),
+    visibility 0s linear var(--toast-close);
+}
+.flare-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 3px;
+  border: 2px solid var(--gold);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.flare-body {
+  flex: 1;
+  min-width: 0;
+}
+.flare-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold);
+  line-height: 1.25;
+}
+.flare-sub {
+  font-size: 9.5px;
+  color: var(--paper);
+  opacity: 0.85;
+  margin-top: 2px;
+}
+.flare-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Summit Claimed Celebration Modal */
+.summit-modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(366px, calc(100vw - 24px));
+  max-height: min(86dvh, 620px);
+  overflow-y: auto;
+  z-index: 35;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 8px 0 var(--ink);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transform: translate(-50%, -48%) scale(var(--modal-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear var(--modal-close-dur);
+}
+.summit-modal.is-open {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear 0s;
+}
+.summit-modal.is-closing {
+  transform: translate(-50%, -49%) scale(var(--modal-scale-close));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease),
+    visibility 0s linear var(--modal-close-dur);
+}
+.summit-modal-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.summit-stamp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.summit-stamp {
+  display: inline-block;
+  padding: 4px 9px;
+  background: var(--pine);
+  color: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: 0 2px 0 var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transform: rotate(-1.5deg);
+}
+.summit-stamp.pioneer {
+  background: var(--gold);
+  color: var(--ink);
+}
+.summit-modal-title {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.summit-modal-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.summit-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.passport-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.summit-stat-cell {
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.summit-stat-k {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.summit-stat-v {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summit-verify-note {
+  font-size: 10px;
+  color: var(--blaze);
+  font-weight: 700;
+  background: #fff;
+  border: 1.5px dashed var(--blaze);
+  padding: 5px 7px;
+  border-radius: 2px;
+}
+.summit-reg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1.5px solid rgba(20, 25, 20, 0.16);
+}
+.summit-reg-row {
+  display: flex;
+  gap: 5px;
+}
+.summit-note-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink);
+}
+.summit-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.summit-photo-preview img {
+  width: 56px;
+  height: 42px;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.summit-next-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.summit-next-row .mini-btn {
+  flex: 1;
+  min-width: 84px;
+  padding: 7px 8px;
+  text-align: center;
+}
+.summit-friend-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1.5px solid rgba(20, 25, 20, 0.14);
+}
+
+/* Peak Info & Digital Summit Register Card */
+.peak-card {
+  position: fixed;
+  left: 50%;
+  bottom: max(124px, calc(env(safe-area-inset-bottom) + 116px));
+  width: min(350px, calc(100vw - 24px));
+  max-height: min(64dvh, 470px);
+  overflow-y: auto;
+  z-index: 31;
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 6px 0 var(--ink);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform-origin: center bottom;
+  transform: translateX(-50%) translateY(10px) scale(var(--modal-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear var(--modal-close-dur);
+}
+.peak-card.is-open {
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--modal-open-dur) var(--modal-ease),
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear 0s;
+}
+.peak-card.is-closing {
+  transform: translateX(-50%) translateY(6px) scale(var(--modal-scale-close));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--modal-close-dur) var(--modal-ease),
+    opacity var(--modal-close-dur) var(--modal-ease),
+    visibility 0s linear var(--modal-close-dur);
+}
+.peak-crown-box {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.crown-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.crown-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.crown-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crown-unclaimed {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--pine);
+}
+.register-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.register-entry {
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  padding: 6px 8px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.register-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.register-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.register-who {
+  font-size: 10.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.register-when {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.register-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink);
+  word-break: break-word;
+}
+.register-meta {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+.register-photo {
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+/* Summit Passport Drawer */
+.passport-panel {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  top: calc(max(12px, env(safe-area-inset-top)) + 44px);
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(70dvh, 540px);
+  z-index: 32;
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 6px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform-origin: bottom left;
+  transform: translateY(6px) scale(var(--dropdown-pre-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    opacity var(--dropdown-open-dur) var(--dropdown-ease),
+    visibility 0s linear var(--dropdown-close-dur);
+  will-change: transform, opacity;
+}
+.passport-panel.is-open {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    opacity var(--dropdown-open-dur) var(--dropdown-ease),
+    visibility 0s linear 0s;
+}
+.passport-panel.is-closing {
+  transform: translateY(4px) scale(var(--dropdown-closing-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-close-dur) var(--dropdown-ease),
+    opacity var(--dropdown-close-dur) var(--dropdown-ease),
+    visibility 0s linear var(--dropdown-close-dur);
+}
+.passport-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1.5px dashed rgba(20, 25, 20, 0.35);
+  border-radius: 2px;
+  background: var(--paper);
+}
+.passport-pills {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Photo Lightbox */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(20, 25, 20, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear var(--modal-close-dur);
+}
+.photo-lightbox.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--modal-open-dur) var(--modal-ease),
+    visibility 0s linear 0s;
+}
+.lightbox-inner {
+  max-width: min(520px, 100%);
+  max-height: 85dvh;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 8px 0 var(--ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.lightbox-inner img {
+  max-width: 100%;
+  max-height: 72dvh;
+  object-fit: contain;
+  background: var(--ink);
+  display: block;
+}
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  border-top: 2px solid var(--ink);
+}
+
 /* Reduced motion guard (transitions.dev) */
 @media (prefers-reduced-motion: reduce) {
   .search-panel,
   .social-panel,
+  .passport-panel,
   .player-card,
   .share-card,
+  .peak-card,
+  .summit-modal,
+  .flare-banner,
+  .photo-lightbox,
   .point-action-bar,
   .toast,
   .bibo-loader,
@@ -1451,6 +2081,7 @@ input:focus-visible {
   .hud-btn,
   .mini-btn,
   .avatar-btn,
+  .summit-badge,
   .find-peak-btn,
   .find-peak-clear,
   .share-btn,
@@ -1461,6 +2092,7 @@ input:focus-visible {
 
   .point-pin-inner,
   .peak-pin-head,
+  .peak-pin.summited-burst .peak-pin-head,
   .badge.is-popping,
   .summit-badge.is-popping,
   .search-item,

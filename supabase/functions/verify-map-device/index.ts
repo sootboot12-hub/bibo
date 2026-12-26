@@ -23,6 +23,8 @@ const ALLOWED_ORIGINS = new Set(['https://bibo.run', 'https://www.bibo.run']);
 const ALLOWED_TURNSTILE_HOSTS = new Set(['bibo.run', 'www.bibo.run', 'localhost', '127.0.0.1']);
 
 const MAX_VALID_ACCURACY_M = 2500;
+const MAX_SUMMIT_ACCURACY_M = 100;
+const MAX_SUMMIT_DIST_M = 65;
 const MAX_SPEED_MPS = 45; // ~162 km/h (allows car/train, blocks cross-city teleport spoofing)
 const MIN_TELEPORT_DIST_M = 500;
 const VERIFIED_WINDOW_MS = 20 * 60 * 1000;       // 20-minute rolling spawn pass
@@ -255,7 +257,7 @@ Deno.serve(async (req) => {
     return jsonRes({ ok: true });
   }
 
-  if (action !== 'verify' && action !== 'heartbeat') {
+  if (action !== 'verify' && action !== 'heartbeat' && action !== 'claim_summit') {
     return jsonRes({ ok: false, error: 'Unsupported action' }, 400);
   }
 
@@ -357,6 +359,23 @@ Deno.serve(async (req) => {
     if (!existing || turnstileAgeMs > TURNSTILE_REVERIFY_MS) {
       return jsonRes({ ok: false, error: 'Re-verification required', code: 'reverify_required' }, 401);
     }
+  } else if (action === 'claim_summit') {
+    // Allow claim_summit with an existing fresh Turnstile pass, OR verify a fresh token inline
+    if (!existing || turnstileAgeMs > TURNSTILE_REVERIFY_MS) {
+      if (turnstileSecret) {
+        const token = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+        const check = await verifyTurnstileToken(token, turnstileSecret, ip);
+        if (!check.ok) {
+          await logReject(check.error || 'summit_turnstile_failed', { action });
+          return jsonRes({ ok: false, error: 'Device verification required to claim summit', code: 'reverify_required' }, 401);
+        }
+        turnstileVerifiedAt = nowIso;
+      } else if (!allowDevNoTurnstile) {
+        return jsonRes({ ok: false, error: 'Turnstile secret not configured on server' }, 503);
+      } else {
+        turnstileVerifiedAt = nowIso;
+      }
+    }
   } else {
     // action === 'verify'
     if (turnstileSecret) {
@@ -371,6 +390,50 @@ Deno.serve(async (req) => {
       return jsonRes({ ok: false, error: 'Turnstile secret not configured on server' }, 503);
     } else {
       turnstileVerifiedAt = nowIso;
+    }
+  }
+
+  // 5b) Strict physical proximity + accuracy enforcement for summit claims
+  if (action === 'claim_summit') {
+    const peakLat = Number(body.peakLat);
+    const peakLng = Number(body.peakLng);
+    const peakEle = Math.round(Number(body.peakEle));
+    if (
+      !Number.isFinite(peakLat) ||
+      !Number.isFinite(peakLng) ||
+      peakLat < -90 ||
+      peakLat > 90 ||
+      peakLng < -180 ||
+      peakLng > 180 ||
+      !Number.isFinite(peakEle) ||
+      peakEle < -500 ||
+      peakEle > 9000
+    ) {
+      return jsonRes({ ok: false, error: 'Invalid peak coordinates', code: 'invalid_peak' }, 400);
+    }
+    if (gps.accuracy > MAX_SUMMIT_ACCURACY_M) {
+      await logReject('summit_low_accuracy', { accuracy: Math.round(gps.accuracy) });
+      return jsonRes(
+        {
+          ok: false,
+          error: `GPS accuracy too coarse (${Math.round(gps.accuracy)}m) — wait for clearer signal at the summit`,
+          code: 'low_accuracy',
+        },
+        422,
+      );
+    }
+    const summitDistM = haversineM(gps.lat, gps.lng, peakLat, peakLng);
+    if (summitDistM > MAX_SUMMIT_DIST_M) {
+      await logReject('summit_too_far', { distM: Math.round(summitDistM) });
+      return jsonRes(
+        {
+          ok: false,
+          error: `Move closer to the summit (${Math.round(summitDistM)}m away)`,
+          code: 'too_far',
+          distM: Math.round(summitDistM),
+        },
+        422,
+      );
     }
   }
 
@@ -427,6 +490,52 @@ Deno.serve(async (req) => {
 
   if (upsertErr) {
     return jsonRes({ ok: false, error: 'Could not persist device verification' }, 500);
+  }
+
+  // 8) Record verified summit in Postgres if action === 'claim_summit'
+  if (action === 'claim_summit') {
+    const peakLat = Number(body.peakLat);
+    const peakLng = Number(body.peakLng);
+    const peakEle = Math.round(Number(body.peakEle));
+    const peakKey = `pk:${Math.round(peakLat * 1000)},${Math.round(peakLng * 1000)}`;
+    const peakName = String(body.peakName || 'Area Peak').trim().slice(0, 80) || 'Area Peak';
+    const playerName = String(body.playerName || `Walker-${uid.slice(0, 4).toUpperCase()}`).trim().slice(0, 24);
+    const playerAvatar = typeof body.playerAvatar === 'string' ? body.playerAvatar.trim().slice(0, 512) : null;
+    const walkDistanceM = Number.isFinite(Number(body.walkDistanceM)) ? Math.round(Number(body.walkDistanceM)) : null;
+    const walkDurationS = Number.isFinite(Number(body.walkDurationS)) ? Math.round(Number(body.walkDurationS)) : null;
+    const elevationGainM = Number.isFinite(Number(body.elevationGainM)) ? Math.round(Number(body.elevationGainM)) : null;
+    const rawNote = typeof body.note === 'string' ? body.note.trim().slice(0, 140) : null;
+    const rawPhoto = typeof body.photoUrl === 'string' ? body.photoUrl.trim().slice(0, 512) : null;
+    const safePhoto =
+      rawPhoto && rawPhoto.startsWith(`${supabaseUrl}/storage/v1/object/public/`) ? rawPhoto : null;
+
+    const { data: claimData, error: claimErr } = await admin.rpc('bibo_record_verified_summit', {
+      p_player_id: uid,
+      p_player_name: playerName,
+      p_player_avatar: playerAvatar,
+      p_peak_key: peakKey,
+      p_peak_name: peakName,
+      p_ele: peakEle,
+      p_lat: peakLat,
+      p_lng: peakLng,
+      p_walk_distance_m: walkDistanceM,
+      p_walk_duration_s: walkDurationS,
+      p_elevation_gain_m: elevationGainM,
+      p_note: rawNote,
+      p_photo_url: safePhoto,
+    });
+
+    if (claimErr || !claimData?.ok) {
+      return jsonRes({ ok: false, error: claimData?.error || claimErr?.message || 'Could not record summit' }, 500);
+    }
+
+    return jsonRes({
+      ok: true,
+      userId: uid,
+      verifiedUntil,
+      peakKey,
+      ...claimData,
+    });
   }
 
   return jsonRes({

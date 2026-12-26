@@ -137,7 +137,7 @@ export function scanTerrariumTile(
   originLng,
   originLat,
   maxDistM,
-  { bpp = 4, maxSpikeJumpM = 80, minSupportNeighbors = 3, collectBuckets = null } = {}
+  { bpp = 4, maxSpikeJumpM = 80, minSupportNeighbors = 3, collectBuckets = null, bucketScale = 20 } = {}
 ) {
   if (!rgba || width <= 0 || height <= 0) return null;
 
@@ -191,7 +191,7 @@ export function scanTerrariumTile(
       if (distM > maxDistM) continue;
 
       if (collectBuckets) {
-        const ck = `${Math.round(plat * 20)},${Math.round(plng * 20)}`;
+        const ck = `${Math.round(plat * bucketScale)},${Math.round(plng * bucketScale)}`;
         const prev = collectBuckets.get(ck);
         if (!prev || ele > prev.ele) {
           collectBuckets.set(ck, { ele, lng: plng, lat: plat, distM });
@@ -1108,4 +1108,345 @@ export function formatElevationM(ele) {
 export function formatPeakDistance(distM) {
   if (!Number.isFinite(distM)) return '';
   return distM < 1000 ? `${Math.round(distM)} m` : `${(distM / 1000).toFixed(1)} km`;
+}
+
+// --- Escalating "Next Higher Peak" & Local Runner-Up Peak Discovery ---
+
+function isPeakExcluded(cand, excludeList, excludeRadiusM = 240) {
+  if (!cand || !Number.isFinite(cand.lng) || !Number.isFinite(cand.lat)) return true;
+  for (const ex of excludeList) {
+    if (!ex || !Number.isFinite(ex.lng) || !Number.isFinite(ex.lat)) continue;
+    if (haversineMeters(cand.lng, cand.lat, ex.lng, ex.lat) <= excludeRadiusM) return true;
+  }
+  return false;
+}
+
+async function findTerrariumRankedPeaks(
+  lng,
+  lat,
+  radiusKm,
+  {
+    maxPeaks = 6,
+    minSeparationM = 400,
+    fetchImpl,
+    decodePngImpl,
+    signal,
+    extraSeedPoints = [],
+  } = {}
+) {
+  await initGeoWasm().catch(() => null);
+  const decodePng = decodePngImpl || decodePngInBrowser;
+  const maxDistM = radiusKm * 1000;
+
+  if (radiusKm <= 10) {
+    const z12Tiles = tilesCoveringRadius(lng, lat, radiusKm, 12, 9);
+    const buckets = new Map();
+    let okCount = 0;
+    await Promise.all(
+      z12Tiles.map(async ({ x, y, z }) => {
+        const url = TERRARIUM_URL_TPL
+          .replace('{z}', String(z))
+          .replace('{x}', String(x))
+          .replace('{y}', String(y));
+        try {
+          const res = await fetchImpl(url, signal ? { signal } : undefined);
+          if (!res.ok) return;
+          const decoded = await decodePng(res);
+          if (!decoded?.data) return;
+          okCount += 1;
+          scanTerrariumTile(
+            decoded.data,
+            decoded.width,
+            decoded.height,
+            x,
+            y,
+            z,
+            lng,
+            lat,
+            maxDistM,
+            {
+              bpp: decoded.bpp || 4,
+              maxSpikeJumpM: 65,
+              minSupportNeighbors: 3,
+              collectBuckets: buckets,
+              bucketScale: 250,
+            }
+          );
+        } catch {}
+      })
+    );
+    const ranked = Array.from(buckets.values()).sort((a, b) => b.ele - a.ele);
+    const peaks = [];
+    for (const cand of ranked) {
+      if (!Number.isFinite(cand.ele) || cand.ele <= 1) continue;
+      if (peaks.every((p) => haversineMeters(p.lng, p.lat, cand.lng, cand.lat) >= minSeparationM)) {
+        peaks.push({
+          name: '',
+          ele: Math.round(cand.ele),
+          lng: cand.lng,
+          lat: cand.lat,
+          distM: cand.distM ?? haversineMeters(lng, lat, cand.lng, cand.lat),
+          peakClass: 'peak',
+          source: 'terrarium',
+        });
+        if (peaks.length >= maxPeaks) break;
+      }
+    }
+    return { peaks, okCount };
+  }
+
+  // Wide radius (> 10 km): 2-stage coarse z8 -> z12 refinement of top distinct peaks
+  const coarseTiles = tilesCoveringRadius(lng, lat, radiusKm, 8, 9);
+  const buckets = new Map();
+  let okCount = 0;
+  await Promise.all(
+    coarseTiles.map(async ({ x, y, z }) => {
+      const url = TERRARIUM_URL_TPL
+        .replace('{z}', String(z))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
+      try {
+        const res = await fetchImpl(url, signal ? { signal } : undefined);
+        if (!res.ok) return;
+        const decoded = await decodePng(res);
+        if (!decoded?.data) return;
+        okCount += 1;
+        scanTerrariumTile(
+          decoded.data,
+          decoded.width,
+          decoded.height,
+          x,
+          y,
+          z,
+          lng,
+          lat,
+          maxDistM,
+          {
+            bpp: decoded.bpp || 4,
+            maxSpikeJumpM: 160,
+            minSupportNeighbors: 2,
+            collectBuckets: buckets,
+            bucketScale: 20,
+          }
+        );
+      } catch {}
+    })
+  );
+
+  const ranked = Array.from(buckets.values()).sort((a, b) => b.ele - a.ele);
+  const seeds = [];
+  const seedSep = Math.max(3500, minSeparationM);
+  for (const cand of ranked) {
+    if (seeds.every((s) => haversineMeters(s.lng, s.lat, cand.lng, cand.lat) >= seedSep)) {
+      seeds.push(cand);
+      if (seeds.length >= Math.min(6, maxPeaks + 1)) break;
+    }
+  }
+  for (const pt of extraSeedPoints) {
+    if (pt && Number.isFinite(pt.lng) && Number.isFinite(pt.lat)) {
+      seeds.push({ lng: pt.lng, lat: pt.lat, ele: pt.ele || 0 });
+    }
+  }
+  if (!seeds.length) return { peaks: [], okCount };
+
+  const uniqueZ12 = new Map();
+  for (const s of seeds) {
+    const t = lonLatToTile(s.lng, s.lat, 12);
+    const key = `${t.x},${t.y}`;
+    if (!uniqueZ12.has(key)) uniqueZ12.set(key, { x: t.x, y: t.y, z: 12 });
+  }
+
+  const refinedBuckets = new Map();
+  let refinedOk = 0;
+  await Promise.all(
+    Array.from(uniqueZ12.values()).map(async ({ x, y, z }) => {
+      const url = TERRARIUM_URL_TPL
+        .replace('{z}', String(z))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
+      try {
+        const res = await fetchImpl(url, signal ? { signal } : undefined);
+        if (!res.ok) return;
+        const decoded = await decodePng(res);
+        if (!decoded?.data) return;
+        refinedOk += 1;
+        scanTerrariumTile(
+          decoded.data,
+          decoded.width,
+          decoded.height,
+          x,
+          y,
+          z,
+          lng,
+          lat,
+          maxDistM,
+          {
+            bpp: decoded.bpp || 4,
+            maxSpikeJumpM: 75,
+            minSupportNeighbors: 3,
+            collectBuckets: refinedBuckets,
+            bucketScale: 120,
+          }
+        );
+      } catch {}
+    })
+  );
+
+  const sourceList = refinedOk > 0
+    ? Array.from(refinedBuckets.values()).sort((a, b) => b.ele - a.ele)
+    : seeds.sort((a, b) => b.ele - a.ele);
+  const peaks = [];
+  for (const cand of sourceList) {
+    if (!Number.isFinite(cand.ele) || cand.ele <= 1) continue;
+    if (peaks.every((p) => haversineMeters(p.lng, p.lat, cand.lng, cand.lat) >= minSeparationM)) {
+      peaks.push({
+        name: '',
+        ele: Math.round(cand.ele),
+        lng: cand.lng,
+        lat: cand.lat,
+        distM: cand.distM ?? haversineMeters(lng, lat, cand.lng, cand.lat),
+        peakClass: 'peak',
+        source: 'terrarium',
+      });
+      if (peaks.length >= maxPeaks) break;
+    }
+  }
+  return { peaks, okCount: okCount + refinedOk };
+}
+
+function attachMatchingOsmName(demPeak, osmPeaks, radiusKm) {
+  if (!demPeak || !Array.isArray(osmPeaks) || !osmPeaks.length) return demPeak;
+  const matchDistM = Math.min(2400, Math.max(850, radiusKm * 180));
+  const matchEleDiffM = radiusKm <= 10 ? 30 : 45;
+  let bestMatch = null;
+  for (const pk of osmPeaks) {
+    if (!pk?.name || !Number.isFinite(pk.ele)) continue;
+    const d = haversineMeters(demPeak.lng, demPeak.lat, pk.lng, pk.lat);
+    if (d <= matchDistM && Math.abs(pk.ele - demPeak.ele) <= matchEleDiffM) {
+      if (!bestMatch || d < bestMatch.d) {
+        bestMatch = { pk, d };
+      }
+    }
+  }
+  if (bestMatch) {
+    return {
+      ...demPeak,
+      name: bestMatch.pk.name,
+      ele: Math.max(demPeak.ele, bestMatch.pk.ele),
+      lng: bestMatch.pk.lng,
+      lat: bestMatch.pk.lat,
+      source: 'hybrid',
+    };
+  }
+  return demPeak;
+}
+
+export async function findNextPeakInArea(
+  lng,
+  lat,
+  {
+    mode = 'higher', // 'higher' (escalating 10->25->50km taller peak) | 'runner_up' (next distinct 5km peak)
+    currentPeak = null,
+    excludePeaks = [],
+    minEle = null,
+    radiiKm = null,
+    fetchImpl = globalThis.fetch,
+    decodePngImpl = null,
+    useTerrarium = true,
+    signal = undefined,
+  } = {}
+) {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+  if (typeof fetchImpl !== 'function') return null;
+
+  const excludeList = [];
+  if (currentPeak && Number.isFinite(currentPeak.lng) && Number.isFinite(currentPeak.lat)) {
+    excludeList.push({ lng: currentPeak.lng, lat: currentPeak.lat });
+  }
+  for (const ex of excludePeaks || []) {
+    if (ex && Number.isFinite(ex.lng) && Number.isFinite(ex.lat)) {
+      excludeList.push({ lng: ex.lng, lat: ex.lat });
+    }
+  }
+
+  const isHigherMode = mode !== 'runner_up';
+  const targetMinEle = Number.isFinite(minEle)
+    ? minEle
+    : isHigherMode && currentPeak && Number.isFinite(currentPeak.ele)
+      ? Math.round(currentPeak.ele) + 5
+      : 2;
+  const searchRadii = Array.isArray(radiiKm) && radiiKm.length
+    ? radiiKm
+    : isHigherMode
+      ? [10, 25, 50]
+      : [5];
+
+  for (const r of searchRadii) {
+    if (signal?.aborted) return null;
+    const maxDistM = r * 1000;
+    const excludeRadiusM = isHigherMode ? (r <= 10 ? 450 : 600) : 650;
+    const minSepM = isHigherMode ? (r <= 10 ? 600 : 2000) : 650;
+
+    const [osmRes, demRes] = await Promise.all([
+      fetchOsmPeaks(lng, lat, r, { fetchImpl, signal }),
+      useTerrarium
+        ? findTerrariumRankedPeaks(lng, lat, r, {
+            maxPeaks: 8,
+            minSeparationM: minSepM,
+            fetchImpl,
+            decodePngImpl,
+            signal,
+          })
+        : Promise.resolve({ peaks: [], okCount: 0 }),
+    ]);
+
+    const candidates = [];
+    for (const dp of demRes.peaks || []) {
+      const merged = attachMatchingOsmName(dp, osmRes.peaks, r);
+      const distM = haversineMeters(lng, lat, merged.lng, merged.lat);
+      if (distM > maxDistM) continue;
+      if (merged.ele < targetMinEle) continue;
+      if (isPeakExcluded(merged, excludeList, excludeRadiusM)) continue;
+      candidates.push({ ...merged, distM });
+    }
+    for (const op of osmRes.peaks || []) {
+      const distM = haversineMeters(lng, lat, op.lng, op.lat);
+      if (distM > maxDistM) continue;
+      if (op.ele < targetMinEle) continue;
+      if (isPeakExcluded(op, excludeList, excludeRadiusM)) continue;
+      candidates.push({ ...op, distM, source: 'osm' });
+    }
+
+    if (!candidates.length) continue;
+
+    // For 'higher', pick the closest peak that beats currentPeak (or highest among tall nearby peaks?
+    // Highest within this radius ring gives the true next summit milestone for the radius!).
+    candidates.sort((a, b) => {
+      const eleDiff = b.ele - a.ele;
+      if (Math.abs(eleDiff) > 3) return eleDiff;
+      if (Boolean(b.name) !== Boolean(a.name)) return b.name ? 1 : -1;
+      return a.distM - b.distM;
+    });
+
+    let winner = candidates[0];
+    if (!winner.name && osmRes.tpl) {
+      const nearLabel = await resolveLabelNearSummit(
+        osmRes.tpl,
+        winner.lng,
+        winner.lat,
+        fetchImpl,
+        signal,
+        r
+      );
+      if (nearLabel) winner = { ...winner, name: nearLabel };
+    }
+    return {
+      ...winner,
+      radiusKm: r,
+      searchRadiusKm: r,
+      mode: isHigherMode ? 'higher' : 'runner_up',
+    };
+  }
+
+  return null;
 }

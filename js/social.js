@@ -22,6 +22,9 @@ export function createSocialController(ctx) {
     syncFocusVisuals,
     syncPeerMarkers,
     onWalkToPeer,
+    getPeerSummary,
+    onOpenPeakFromChat,
+    closeOtherOverlays,
     showToast,
     haversineM,
     formatDist,
@@ -85,9 +88,16 @@ export function createSocialController(ctx) {
       return null;
     }
     const label = String(loc.label || 'Shared Location').trim().slice(0, 48) || 'Shared Location';
-    const kind = loc.kind === 'player' ? 'player' : 'point';
+    const kind = loc.kind === 'player' ? 'player' : loc.kind === 'summit' ? 'summit' : 'point';
     const subjectName = loc.subjectName ? String(loc.subjectName).trim().slice(0, 24) : null;
-    return { lng, lat, label, kind, subjectName };
+    const out = { lng, lat, label, kind, subjectName };
+    if (kind === 'summit') {
+      if (Number.isFinite(Number(loc.ele))) out.ele = Math.round(Number(loc.ele));
+      if (Number.isFinite(Number(loc.walkDistanceM))) out.walkDistanceM = Math.round(Number(loc.walkDistanceM));
+      if (Number.isFinite(Number(loc.walkDurationS))) out.walkDurationS = Math.round(Number(loc.walkDurationS));
+      if (loc.isFirstAscent) out.isFirstAscent = true;
+    }
+    return out;
   }
 
   function clientSpamScore(text) {
@@ -468,6 +478,33 @@ export function createSocialController(ctx) {
     return ok;
   }
 
+  function sendSummitToFriend(peerId, record) {
+    const { myId } = getIdentity();
+    if (!peerId || peerId === myId || !record) return false;
+    if (!isFriend(peerId)) {
+      showToast('Add as friend first to share in-app');
+      return false;
+    }
+    const loc = sanitizeLocationPayload({
+      lng: record.lng,
+      lat: record.lat,
+      label: record.peakName || 'Area Peak',
+      kind: 'summit',
+      ele: record.ele,
+      walkDistanceM: record.walkDistanceM,
+      walkDurationS: record.walkDurationS,
+      isFirstAscent: Boolean(record.isFirstAscent),
+    });
+    if (!loc) return false;
+    const eleStr = Number.isFinite(loc.ele) ? ` (${Math.round(loc.ele).toLocaleString('en-US')} m)` : '';
+    const text = `⛰ Summited ${loc.label}${eleStr}!${loc.isFirstAscent ? ' ★ First Ascent' : ''}`;
+    const ok = sendMessageTo(peerId, text, { location: loc });
+    if (ok) {
+      showToast(`Summit card sent to ${getPeerProfile(peerId).name}!`);
+    }
+    return ok;
+  }
+
   async function reportPlayer(targetId, reason = 'spam') {
     const { myId } = getIdentity();
     if (!targetId || targetId === myId) return;
@@ -624,6 +661,7 @@ export function createSocialController(ctx) {
   }
 
   function openPanel() {
+    closeOtherOverlays?.('social');
     closeShareCard();
     panelOpen = true;
     if (socialPanel._closeTimer) {
@@ -671,6 +709,7 @@ export function createSocialController(ctx) {
 
   function openPlayerCard(peerId) {
     const p = getPeerProfile(peerId);
+    closeOtherOverlays?.('player');
     clearPointPin({ resetFocus: false });
     closeShareCard();
     selectedPeerId = peerId;
@@ -700,6 +739,15 @@ export function createSocialController(ctx) {
     const distText = hasCoords ? formatDist(haversineM(getMyLngLat(), [live.lng, live.lat])) : 'Online';
     sub.textContent = `${isFriend(peerId) ? 'Friend' : 'Nearby'} • ${distText}`;
     meta.append(name, sub);
+
+    const summary = getPeerSummary?.(peerId, live);
+    if (summary && summary.summitCount > 0) {
+      const chip = document.createElement('div');
+      chip.className = 'player-summit-chip';
+      const maxStr = summary.highestEle > 0 ? ` · Max ${summary.highestEle.toLocaleString('en-US')} m` : '';
+      chip.textContent = `⛰ ${summary.summitCount}${maxStr} · ${summary.rank.title}`;
+      meta.appendChild(chip);
+    }
     const closeBtn = document.createElement('button');
     closeBtn.className = 'mini-btn';
     closeBtn.type = 'button';
@@ -857,7 +905,35 @@ export function createSocialController(ctx) {
         const b = document.createElement('div');
         b.className = `msg-bubble ${m.from === myId ? 'me' : 'them'}`;
         const loc = m.location ? sanitizeLocationPayload(m.location) : null;
-        if (loc) {
+        if (loc && loc.kind === 'summit') {
+          const sumCard = document.createElement('div');
+          sumCard.className = 'msg-loc-card msg-summit-card';
+          const tag = document.createElement('div');
+          tag.className = 'msg-summit-tag';
+          const eleTxt = Number.isFinite(loc.ele) ? ` · ${loc.ele.toLocaleString('en-US')} m` : '';
+          tag.textContent = loc.isFirstAscent ? `★ FIRST ASCENT${eleTxt}` : `⛰ SUMMITTED${eleTxt}`;
+          const lt = document.createElement('div');
+          lt.className = 'msg-loc-title';
+          lt.textContent = loc.label;
+          const lc = document.createElement('div');
+          lc.className = 'msg-loc-coords';
+          lc.textContent = formatCoords(loc.lng, loc.lat);
+          const viewBtn = document.createElement('button');
+          viewBtn.type = 'button';
+          viewBtn.className = 'mini-btn primary';
+          viewBtn.textContent = 'VIEW PEAK & LOG';
+          viewBtn.addEventListener('click', () => {
+            closePanel();
+            if (onOpenPeakFromChat) {
+              onOpenPeakFromChat({ lng: loc.lng, lat: loc.lat, name: loc.label, ele: loc.ele || 0 });
+            } else {
+              const senderName = m.from === myId ? myName : p.name;
+              focusPoint(loc.lng, loc.lat, { label: loc.label, sharedBy: senderName, fly: true });
+            }
+          });
+          sumCard.append(tag, lt, lc, viewBtn);
+          b.appendChild(sumCard);
+        } else if (loc) {
           const locCard = document.createElement('div');
           locCard.className = 'msg-loc-card';
           const lt = document.createElement('div');
@@ -987,7 +1063,8 @@ export function createSocialController(ctx) {
         meta.className = 'row-meta';
         const n = document.createElement('div');
         n.className = 'row-name';
-        n.textContent = f.name;
+        const fSum = getPeerSummary?.(id, live);
+        n.textContent = fSum && fSum.summitCount > 0 ? `${f.name} · ⛰ ${fSum.summitCount}` : f.name;
         const s = document.createElement('div');
         s.className = 'row-sub';
         s.textContent = last
@@ -1162,6 +1239,7 @@ export function createSocialController(ctx) {
     isFriend,
     getPeerProfile,
     sendLocationToFriend,
+    sendSummitToFriend,
     reportPlayer,
     handleIncomingFriendRequest,
     handleIncomingFriendAccept,

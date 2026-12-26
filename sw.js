@@ -2,7 +2,7 @@
 // Precaches only the core map & peak finder files and caches MapLibre / Supabase
 // CDN modules on first load for instant repeat startups.
 
-const CACHE_VERSION = 'bibo-run-v2.0.124';
+const CACHE_VERSION = 'bibo-run-v2.0.125';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
@@ -13,6 +13,7 @@ const PRECACHE_SHELL = [
   './css/app.css',
   './js/app.js',
   './js/social.js',
+  './js/summits.js',
   './js/geo-wasm.js',
   './js/geo-cache.js',
   './js/geo-worker.js',

@@ -3,7 +3,7 @@
 // routing completely off the UI thread so map panning stays locked at 60/120 fps.
 
 import { initGeoWasm } from './geo-wasm.js?v=116';
-import { findHighestPeakInArea } from './peak-finder.js?v=116';
+import { findHighestPeakInArea, findNextPeakInArea } from './peak-finder.js?v=125';
 import { findClosestRouteAStar } from './astar-router.js?v=116';
 
 // Pre-warm Rust WASM immediately when the worker boots
@@ -34,6 +34,16 @@ self.onmessage = async (event) => {
         radiusKm: msg.radiusKm ?? 5,
         fallbackRadiusKm: msg.fallbackRadiusKm ?? 5,
         useCache: false, // localStorage is handled on main thread; Supabase shared cache runs inside
+        signal: controller.signal,
+      });
+      self.postMessage({ id, ok: true, result: peak });
+    } else if (type === 'findNextPeak') {
+      const peak = await findNextPeakInArea(msg.lng, msg.lat, {
+        mode: msg.mode || 'higher',
+        currentPeak: msg.currentPeak || null,
+        excludePeaks: msg.excludePeaks || [],
+        minEle: msg.minEle,
+        radiiKm: msg.radiiKm,
         signal: controller.signal,
       });
       self.postMessage({ id, ok: true, result: peak });
