@@ -1327,6 +1327,10 @@ html, body {
 .find-peak-btn.summited .find-peak-sub {
   color: var(--gold);
 }
+.find-peak-btn.unclaimed-fomo {
+  border-color: var(--blaze);
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 2px var(--ink);
+}
 .find-peak-btn.active .t-shimmer {
   --shimmer-base: rgba(244, 180, 0, 0.55);
   --shimmer-highlight: #fff6d1;
@@ -1803,6 +1807,20 @@ input:focus-visible {
   pointer-events: none;
   box-shadow: 0 2px 0 var(--ink);
   z-index: 4;
+}
+.peak-crown-chip.unclaimed {
+  background: var(--blaze);
+  color: #fff;
+  border-color: var(--gold);
+  padding: 3px 7px;
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  box-shadow: 0 2px 0 var(--ink), 0 0 0 2px var(--ink);
+  animation: peakFomoPulse 1.8s ease-in-out infinite;
+}
+@keyframes peakFomoPulse {
+  0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+  50%      { transform: translateX(-50%) translateY(-2px) scale(1.04); }
 }
 .peak-pin.summited-burst .peak-pin-head {
   animation: summitBurst 750ms var(--ease-bounce);
@@ -2309,9 +2327,25 @@ input:focus-visible {
   white-space: nowrap;
 }
 .crown-unclaimed {
-  font-size: 10.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--blaze);
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+.crown-unclaimed-title {
+  font-size: 11px;
   font-weight: 800;
-  color: var(--pine);
+  letter-spacing: 0.04em;
+}
+.crown-unclaimed-sub {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  line-height: 1.3;
 }
 .register-list {
   display: flex;
@@ -2675,6 +2709,12 @@ html[data-theme="dark"] .peak-crown-chip {
   color: #141914;
   border-color: var(--border-ink);
 }
+html[data-theme="fiord"] .peak-crown-chip.unclaimed,
+html[data-theme="dark"] .peak-crown-chip.unclaimed {
+  background: var(--blaze);
+  color: #ffffff;
+  border-color: var(--gold);
+}
 html[data-theme="fiord"] .find-peak-btn .find-peak-sub,
 html[data-theme="dark"] .find-peak-btn .find-peak-sub {
   color: rgba(20, 25, 20, 0.8);
@@ -2821,6 +2861,7 @@ html[data-theme="dark"] .msg-bubble.me .msg-loc-coords {
   .point-pin-inner,
   .peak-pin-head,
   .peak-pin.summited-burst .peak-pin-head,
+  .peak-crown-chip.unclaimed,
   .loader-scene-card,
   .loader-sun,
   .loader-cloud-1,

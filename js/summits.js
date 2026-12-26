@@ -497,10 +497,15 @@ export function createSummitController(ctx) {
         fetchedAt: Date.now(),
       };
       peakRegisterCache.set(peakKey, entry);
-      if (entry.peak) onPeakCrownLoaded?.(peakKey, entry.peak);
+      onPeakCrownLoaded?.(peakKey, entry.peak);
       return entry;
     }
     return cached || { peak: null, entries: [] };
+  }
+
+  function getCachedPeakMeta(peakKey) {
+    if (!peakKey || !peakRegisterCache.has(peakKey)) return undefined;
+    return peakRegisterCache.get(peakKey)?.peak ?? null;
   }
 
   async function fetchPeerSummaries(playerIds) {
@@ -1602,7 +1607,13 @@ export function createSummitController(ctx) {
     } else {
       const unclaimed = document.createElement('div');
       unclaimed.className = 'crown-unclaimed';
-      unclaimed.textContent = '★ UNCLAIMED PEAK — Reach the top to claim First Ascent!';
+      const uTitle = document.createElement('div');
+      uTitle.className = 'crown-unclaimed-title';
+      uTitle.textContent = '★ NO ONE HAS CLIMBED THIS YET';
+      const uSub = document.createElement('div');
+      uSub.className = 'crown-unclaimed-sub';
+      uSub.textContent = 'Be first to the top — your name stays etched here forever as Pioneer.';
+      unclaimed.append(uTitle, uSub);
       crownBox.appendChild(unclaimed);
     }
     peakCard.appendChild(crownBox);
@@ -1928,6 +1939,7 @@ export function createSummitController(ctx) {
     claimSummit,
     syncPassportFromSupabase,
     fetchPeakRegister,
+    getCachedPeakMeta,
     fetchPeerSummaries,
     getPeerSummary,
     openPeakRegister,

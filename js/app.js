@@ -1,6 +1,6 @@
 // bibo.run — Lean World Map, Peak Finder, Walk-Anywhere Router, Live Tracker, Summits & Multiplayer
 import { createSocialController } from './social.js?v=125';
-import { createSummitController, makePeakKey } from './summits.js?v=131';
+import { createSummitController, makePeakKey } from './summits.js?v=133';
 
 const SUPABASE_URL = 'https://pqrrgnvjocofeazswerw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tOu0bXrFAercs9IBDlPWuQ_xqGnFw8i';
@@ -1992,12 +1992,18 @@ function renderPartialPeakRouteOnMap(partialCoords) {
 }
 
 function updatePeakPinCrown(peakKey, peakMeta) {
+  // Also refresh bottom pill if this is the local 5 km highest peak!
+  if (areaHighestPeak && makePeakKey(areaHighestPeak.lng, areaHighestPeak.lat) === peakKey) {
+    renderFindPeakButton();
+  }
   if (!peakPinCrownEl || !peakKey || peakKey !== peakMarkerKey) return;
   if (!peakMeta) {
-    peakPinCrownEl.classList.add('hidden');
-    peakPinCrownEl.textContent = '';
+    peakPinCrownEl.textContent = '★ NO ONE CLIMBED YET — BE 1ST!';
+    peakPinCrownEl.classList.add('unclaimed');
+    peakPinCrownEl.classList.remove('hidden');
     return;
   }
+  peakPinCrownEl.classList.remove('unclaimed');
   const kingName = peakMeta.king_player_name || peakMeta.first_player_name || '';
   if (!kingName) {
     peakPinCrownEl.classList.add('hidden');
@@ -2006,7 +2012,7 @@ function updatePeakPinCrown(peakKey, peakMeta) {
   const isMulti = Number(peakMeta.king_count || 1) > 1;
   peakPinCrownEl.textContent = isMulti
     ? `👑 ${kingName} (${peakMeta.king_count}×)`
-    : `★ ${kingName}`;
+    : `★ 1ST: ${kingName} · TAKE CROWN`;
   peakPinCrownEl.classList.remove('hidden');
 }
 
@@ -2061,8 +2067,12 @@ function placePeakMarker(peak) {
     }
   }
   if (peakPinLabelEl) peakPinLabelEl.textContent = labelText;
+  const cachedMeta = summitCtrl.getCachedPeakMeta(peakMarkerKey);
+  if (cachedMeta !== undefined) {
+    updatePeakPinCrown(peakMarkerKey, cachedMeta);
+  }
   summitCtrl.fetchPeakRegister(peakMarkerKey).then((reg) => {
-    if (reg?.peak) updatePeakPinCrown(peakMarkerKey, reg.peak);
+    if (reg) updatePeakPinCrown(peakMarkerKey, reg.peak ?? null);
   });
 }
 
@@ -2266,12 +2276,25 @@ function showTrailStartBanner(pathBearing, peak, route) {
   trailStartAlignedNotified = false;
   trailStartBanner.classList.remove('is-aligned');
   if (trailStartArrow) trailStartArrow.style.transform = 'rotate(0deg)';
-  if (trailStartTitle) trailStartTitle.textContent = "LET'S START!";
+  const pkKey = peak ? makePeakKey(peak.lng, peak.lat) : '';
+  const cachedMeta = pkKey ? summitCtrl.getCachedPeakMeta(pkKey) : undefined;
+  const isUnclaimed = cachedMeta === null;
+  if (trailStartTitle) {
+    trailStartTitle.textContent = isUnclaimed ? "LET'S START — BE 1ST!" : "LET'S START!";
+  }
   if (trailStartCue) trailStartCue.textContent = 'Point front of phone toward the path ↑';
   if (trailStartMeta && peak) {
-    const parts = [peak.name || 'Area Peak'];
-    const ele = formatElevationM(peak.ele);
-    if (ele) parts.push(ele);
+    const parts = [];
+    if (isUnclaimed) {
+      parts.push(`★ No one climbed ${peak.name || 'this peak'} yet`);
+    } else if (cachedMeta?.king_player_name) {
+      parts.push(`👑 ${cachedMeta.king_player_name} (${cachedMeta.king_count || 1}×)`);
+      parts.push(peak.name || 'Area Peak');
+    } else {
+      parts.push(peak.name || 'Area Peak');
+      const ele = formatElevationM(peak.ele);
+      if (ele) parts.push(ele);
+    }
     if (Number.isFinite(route?.distanceM)) parts.push(formatPeakDistance(route.distanceM));
     if (Number.isFinite(route?.durationS) && route.durationS > 0) {
       parts.push(`~${Math.max(1, Math.round(route.durationS / 60))} min`);
@@ -2440,6 +2463,7 @@ function renderFindPeakButton() {
 
   findPeakBtn.classList.toggle('active', walkActive && !isSummitedWalk);
   findPeakBtn.classList.toggle('summited', isSummitedWalk);
+  findPeakBtn.classList.remove('unclaimed-fomo');
   findPeakBtn.dataset.busy = findPeakBusy ? '1' : '0';
   if (clearPeakRouteBtn) clearPeakRouteBtn.classList.toggle('hidden', !walkActive);
 
@@ -2452,7 +2476,11 @@ function renderFindPeakButton() {
           : 'FOLLOWING TRAIL...';
     setShimmerText(findPeakTitle, stageText, true);
     if (findPeakSub && shownPeak) {
-      findPeakSub.textContent = `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`;
+      const pkMeta = summitCtrl.getCachedPeakMeta(makePeakKey(shownPeak.lng, shownPeak.lat));
+      findPeakSub.textContent =
+        pkMeta === null
+          ? `★ UNCLAIMED — BE 1ST! · ${formatElevationM(shownPeak.ele)}`
+          : `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`;
     }
     return;
   }
@@ -2507,17 +2535,27 @@ function renderFindPeakButton() {
   const refLngLat = lastRealGpsLngLat || (hasRealGps ? myLngLat : null);
   const distM = refLngLat ? haversineM(refLngLat, [shownPeak.lng, shownPeak.lat]) : shownPeak.distM;
   const distText = formatPeakDistance(distM);
-  const alreadyConquered = summitCtrl.hasClaimedPeakToday(makePeakKey(shownPeak.lng, shownPeak.lat));
+  const pkKey = makePeakKey(shownPeak.lng, shownPeak.lat);
+  const alreadyConquered = summitCtrl.hasClaimedPeakToday(pkKey);
   if (alreadyConquered && Number.isFinite(distM) && distM <= 120) {
     setShimmerText(findPeakTitle, 'NEXT HIGHER →', false);
     if (findPeakSub) findPeakSub.textContent = `${displayName} CONQUERED ✓`;
     return;
   }
-  setShimmerText(findPeakTitle, 'FIND PEAK', false);
+  const cachedMeta = summitCtrl.getCachedPeakMeta(pkKey);
+  const isUnclaimed = cachedMeta === null && !alreadyConquered;
+  findPeakBtn.classList.toggle('unclaimed-fomo', isUnclaimed);
+  setShimmerText(findPeakTitle, isUnclaimed ? 'BE 1ST TO CLIMB' : 'FIND PEAK', false);
   if (findPeakSub) {
-    findPeakSub.textContent = distText
-      ? `${displayName} · ${eleText} (${distText})`
-      : `${displayName} · ${eleText}`;
+    if (isUnclaimed) {
+      findPeakSub.textContent = distText
+        ? `★ UNCLAIMED · ${displayName} (${distText})`
+        : `★ UNCLAIMED · ${displayName} · ${eleText}`;
+    } else {
+      findPeakSub.textContent = distText
+        ? `${displayName} · ${eleText} (${distText})`
+        : `${displayName} · ${eleText}`;
+    }
   }
 }
 
@@ -2601,8 +2639,9 @@ async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       peak && haversineM([lng, lat], [peak.lng, peak.lat]) <= PEAK_RADIUS_M ? peak : null;
     renderFindPeakButton();
     syncFocusVisuals();
-    if (areaHighestPeak && !activeWalk) {
-      prefetchRouteForPeak([lng, lat], areaHighestPeak);
+    if (areaHighestPeak) {
+      summitCtrl.fetchPeakRegister(makePeakKey(areaHighestPeak.lng, areaHighestPeak.lat));
+      if (!activeWalk) prefetchRouteForPeak([lng, lat], areaHighestPeak);
     }
     if (pendingFindPeakAction) {
       pendingFindPeakAction = false;
