@@ -660,7 +660,161 @@ document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
   setMapTheme(next, { announce: true });
 });
 
+function ensureMapSpotLayers() {
+  if (!map.getSource?.('openmaptiles')) return;
+  const isDark = currentTheme === 'dark';
+  const isFiord = currentTheme === 'fiord';
+  const isDarkMode = isDark || isFiord;
+  const haloColor = isDark ? 'rgba(8, 10, 8, 0.92)' : isFiord ? 'rgba(24, 32, 48, 0.92)' : 'rgba(255, 255, 255, 0.9)';
+
+  const nameExpr = [
+    'case',
+    ['has', 'name:nonlatin'],
+    ['concat', ['get', 'name:latin'], '\n', ['get', 'name:nonlatin']],
+    ['coalesce', ['get', 'name_en'], ['get', 'name']],
+  ];
+
+  // Subtle hiking path & park readability boost on dark/fiord basemaps
+  if (isDarkMode) {
+    try {
+      if (map.getLayer?.('highway_path')) {
+        map.setPaintProperty('highway_path', 'line-color', isDark ? '#7d7768' : '#a8b7d0');
+      }
+      if (isDark && map.getLayer?.('landuse_park')) {
+        map.setPaintProperty('landuse_park', 'fill-color', '#16251a');
+      }
+    } catch {}
+  }
+
+  // Inject rich POI map spots & transit labels on Dark and Twilight (Fiord) styles
+  // (OpenFreeMap's dark/fiord JSONs omit the `poi` source-layer even though the tiles include it)
+  if (isDarkMode) {
+    const spotDotColor = [
+      'match',
+      ['get', 'class'],
+      ['park', 'campsite', 'pitch', 'garden', 'cemetery', 'zoo'],
+      '#4ade80',
+      ['rail', 'railway', 'bus', 'subway', 'tram', 'ferry', 'airport'],
+      '#60a5fa',
+      ['cafe', 'restaurant', 'fast_food', 'bar', 'pub', 'bakery', 'ice_cream'],
+      '#f59e0b',
+      '#e5e1d5',
+    ];
+
+    try {
+      if (!map.getLayer?.('bibo-poi-dots')) {
+        map.addLayer?.({
+          id: 'bibo-poi-dots',
+          type: 'circle',
+          source: 'openmaptiles',
+          'source-layer': 'poi',
+          minzoom: 14,
+          filter: [
+            'all',
+            ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false],
+            ['any', ['has', 'name'], ['has', 'name_en'], ['has', 'name:latin']],
+            ['<=', ['coalesce', ['get', 'rank'], 25], 20],
+          ],
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 17, 4.2],
+            'circle-color': spotDotColor,
+            'circle-stroke-color': isDark ? '#080a08' : '#182030',
+            'circle-stroke-width': 1.4,
+            'circle-opacity': 0.92,
+          },
+        });
+      }
+
+      const addPoiTextLayer = (id, minzoom, filter, textColor) => {
+        if (map.getLayer?.(id)) return;
+        map.addLayer?.({
+          id,
+          type: 'symbol',
+          source: 'openmaptiles',
+          'source-layer': 'poi',
+          minzoom,
+          filter,
+          layout: {
+            'text-field': nameExpr,
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10.5, 17, 12],
+            'text-anchor': 'top',
+            'text-offset': [0, 0.55],
+            'text-max-width': 9,
+            'text-padding': 3,
+          },
+          paint: {
+            'text-color': textColor,
+            'text-halo-color': haloColor,
+            'text-halo-width': 1.5,
+            'text-halo-blur': 0.4,
+          },
+        });
+      };
+
+      const isPt = ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false];
+      addPoiTextLayer(
+        'bibo-poi-transit',
+        13,
+        ['all', isPt, ['match', ['get', 'class'], ['airport', 'bus', 'rail', 'railway', 'subway', 'ferry'], true, false]],
+        '#93c5fd'
+      );
+      addPoiTextLayer(
+        'bibo-poi-r1',
+        14,
+        ['all', isPt, ['>=', ['get', 'rank'], 1], ['<', ['get', 'rank'], 7]],
+        isDark ? '#f1ede2' : '#f5f3ec'
+      );
+      addPoiTextLayer(
+        'bibo-poi-r7',
+        15.5,
+        ['all', isPt, ['>=', ['get', 'rank'], 7], ['<', ['get', 'rank'], 20]],
+        isDark ? '#dbd6c8' : '#e3e8f2'
+      );
+      addPoiTextLayer(
+        'bibo-poi-r20',
+        16.8,
+        ['all', isPt, ['>=', ['get', 'rank'], 20]],
+        isDark ? '#c4bfb2' : '#cfd7e6'
+      );
+    } catch {}
+  }
+
+  // Mountain peak labels across ALL 3 themes (Daylight, Twilight & Night)
+  try {
+    if (!map.getLayer?.('bibo-mountain-peaks')) {
+      map.addLayer?.({
+        id: 'bibo-mountain-peaks',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'mountain_peak',
+        minzoom: 11,
+        filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false],
+        layout: {
+          'text-field': [
+            'case',
+            ['>', ['to-number', ['get', 'ele'], 0], 0],
+            ['concat', '▲ ', ['coalesce', ['get', 'name_en'], ['get', 'name'], 'Peak'], ' · ', ['to-string', ['round', ['to-number', ['get', 'ele'], 0]]], ' m'],
+            ['concat', '▲ ', ['coalesce', ['get', 'name_en'], ['get', 'name'], 'Peak']],
+          ],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 12],
+          'text-max-width': 10,
+          'text-padding': 4,
+        },
+        paint: {
+          'text-color': isDarkMode ? '#f4b400' : '#4a3a10',
+          'text-halo-color': haloColor,
+          'text-halo-width': 1.6,
+          'text-halo-blur': 0.4,
+        },
+      });
+    }
+  } catch {}
+}
+
 map.on('style.load', () => {
+  ensureMapSpotLayers();
   ensurePeakRouteLayers();
   if (activeWalk) {
     renderActiveWalkOnMap(activeWalk, lastRealGpsLngLat || activeWalk.origin);
@@ -3039,7 +3193,7 @@ function detectPointLabel(screenPoint) {
       if (name.length < 2) continue;
       const layerId = String(f.layer?.id || '').toLowerCase();
       if (/country|continent|ocean|state|province/.test(layerId)) continue;
-      if (/poi|park|building|station|transit|shop|food|amenity/.test(layerId)) return name;
+      if (/poi|peak|park|building|station|transit|shop|food|amenity/.test(layerId)) return name;
       if (!fallback) fallback = name;
     }
     if (fallback) return fallback;
