@@ -477,9 +477,15 @@ html, body {
 }
 .top-right-group {
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: auto;
+}
+.top-right-actions {
+  display: flex;
   align-items: center;
   gap: 6px;
-  pointer-events: auto;
 }
 .version-chip {
   padding: 3px 6px;
@@ -777,6 +783,12 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.panel-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .section-label {
   font-size: 9.5px;
@@ -1389,7 +1401,7 @@ html, body {
   }
 }
 
-/* Right-side action dock */
+/* Right-side action dock (GPS / Compass button) */
 .action-dock {
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
@@ -1400,57 +1412,50 @@ html, body {
   align-items: flex-end;
   gap: 8px;
 }
-.action-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
 .share-btn {
-  height: 44px;
-  padding: 0 12px;
+  padding: 5px 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   background: var(--blaze);
   color: #fff;
-  border: 3px solid var(--ink);
-  border-radius: 3px;
-  box-shadow: 0 5px 0 var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   cursor: pointer;
   white-space: nowrap;
   transition:
     transform var(--press-release) var(--press-ease),
-    box-shadow var(--press-release) var(--press-ease),
     background-color var(--duration-fast) var(--ease-smooth-out),
     color var(--duration-fast) var(--ease-smooth-out);
 }
 .share-btn.point-mode {
   background: var(--ink);
   color: var(--gold);
-  padding: 0 10px;
-  font-size: 10.5px;
-  letter-spacing: 0.02em;
-  max-width: calc(100vw - 120px);
 }
 @media (hover: hover) and (pointer: fine) {
-  .share-btn:hover,
-  .gps-btn:hover,
-  .install-app-btn:hover {
+  .share-btn:hover {
+    filter: brightness(0.95);
+    transition-duration: var(--press-hover-in), var(--duration-fast), var(--duration-fast);
+  }
+  .gps-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 6px 0 var(--ink);
     transition-duration: var(--press-hover-in), var(--press-hover-in), var(--duration-fast), var(--duration-fast);
   }
+  .install-app-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 0 var(--ink);
+    transition-duration: var(--press-hover-in), var(--press-hover-in);
+  }
 }
 .share-btn:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 var(--ink);
-  transition-duration: var(--press-dur), var(--press-dur), var(--duration-fast), var(--duration-fast);
+  transform: translateY(1px) scale(0.97);
+  transition-duration: var(--press-dur), var(--duration-fast), var(--duration-fast);
 }
 .gps-btn {
   width: 48px;
@@ -1497,17 +1502,16 @@ html, body {
   50% { transform: scale(0.84); opacity: 0.55; }
 }
 .install-app-btn {
-  min-width: 148px;
-  padding: 12px 18px;
+  padding: 8px 10px;
   background: var(--pine);
   color: var(--paper);
-  border: 3px solid var(--ink);
+  border: 2.5px solid var(--ink);
   border-radius: 3px;
-  box-shadow: 0 5px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -1515,8 +1519,8 @@ html, body {
     box-shadow var(--press-release) var(--press-ease);
 }
 .install-app-btn:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 var(--ink);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
   transition-duration: var(--press-dur), var(--press-dur);
 }
 .install-app-btn.hidden { display: none; }
