@@ -295,8 +295,11 @@ html, body {
 }
 
 /* Multiplayer Avatar Pins + Compass Heading Cone */
+/* CRITICAL: Keep position: absolute; top: 0; left: 0; so MapLibre markers never stack in flow! */
 .sq-pin {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 46px;
   height: 46px;
   border-radius: 6px;
@@ -358,7 +361,9 @@ html, body {
 
 /* Dropped Point Focus Pin */
 .point-pin {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   cursor: pointer;
 }
 .point-pin-inner {
@@ -394,7 +399,9 @@ html, body {
 
 /* Dedicated Highest Peak Summit Pin */
 .peak-pin {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   cursor: pointer;
 }
 .peak-pin-head {
