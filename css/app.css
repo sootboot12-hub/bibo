@@ -1467,7 +1467,22 @@ html, body {
   cursor: pointer;
   transition:
     transform var(--press-release) var(--press-ease),
-    box-shadow var(--press-release) var(--press-ease);
+    box-shadow var(--press-release) var(--press-ease),
+    background-color var(--duration-fast) var(--ease-smooth-out),
+    color var(--duration-fast) var(--ease-smooth-out);
+}
+.gps-btn .gps-ico-compass {
+  display: none;
+}
+.gps-btn.compass-on {
+  background: var(--pine);
+  color: #fff;
+}
+.gps-btn.compass-on .gps-ico-locate {
+  display: none;
+}
+.gps-btn.compass-on .gps-ico-compass {
+  display: block;
 }
 .gps-btn:active {
   transform: translateY(3px);

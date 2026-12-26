@@ -598,6 +598,194 @@ const map = new maplibregl.Map({
   attributionControl: true,
 });
 
+function normalizeDeg(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+function shortestAngleDelta(fromDeg, toDeg) {
+  return ((toDeg - fromDeg + 540) % 360) - 180;
+}
+
+function getScreenOrientationDeg() {
+  try {
+    const ang = window.screen?.orientation?.angle ?? window.orientation ?? 0;
+    return Number.isFinite(Number(ang)) ? normalizeDeg(Number(ang)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function getWalkForwardOffsetY() {
+  return Math.round(Math.min(92, Math.max(48, (window.innerHeight || 720) * 0.11)));
+}
+
+let compassFollowMode = false;
+let compassCentered = false;
+let smoothedHeadingDeg = null;
+let smoothedFollowPos = null;
+let lastMagnetometerTs = 0;
+let hasAbsoluteCompass = false;
+let compassRafId = null;
+let userZooming = false;
+
+function syncCompassBtnUI() {
+  const gpsBtn = document.getElementById('gps-locate-btn');
+  if (!gpsBtn) return;
+  gpsBtn.classList.toggle('compass-on', compassFollowMode);
+  gpsBtn.setAttribute('aria-pressed', String(compassFollowMode));
+  const label = compassFollowMode
+    ? 'Compass follow ON — tap for North-up'
+    : 'Recenter on my GPS location or enable compass follow';
+  gpsBtn.setAttribute('aria-label', label);
+  gpsBtn.title = compassFollowMode ? 'Compass follow ON (tap for North-up)' : 'My location / Compass follow';
+}
+
+function stopCompassRaf() {
+  if (compassRafId !== null) {
+    try { cancelAnimationFrame(compassRafId); } catch {}
+    compassRafId = null;
+  }
+}
+
+function stepCompassCamera() {
+  compassRafId = null;
+  if (!compassFollowMode || !mapLoaded || peakAnimStage || userZooming || !hasRealGps) return;
+  if (typeof map.jumpTo !== 'function' || typeof map.getBearing !== 'function') return;
+
+  const targetPos = lastRealGpsLngLat || myLngLat;
+  if (!Array.isArray(targetPos)) return;
+  if (!Array.isArray(smoothedFollowPos)) {
+    smoothedFollowPos = [targetPos[0], targetPos[1]];
+  }
+
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const posDistM = haversineM(smoothedFollowPos, targetPos);
+  let posChanged = false;
+  if (posDistM > 0.8) {
+    if (reducedMotion || posDistM > 300) {
+      smoothedFollowPos = [targetPos[0], targetPos[1]];
+    } else {
+      smoothedFollowPos = [
+        smoothedFollowPos[0] + (targetPos[0] - smoothedFollowPos[0]) * 0.2,
+        smoothedFollowPos[1] + (targetPos[1] - smoothedFollowPos[1]) * 0.2,
+      ];
+    }
+    posChanged = true;
+  }
+
+  const curBearing = normalizeDeg(Number(map.getBearing() || 0));
+  let nextBearing = curBearing;
+  let bearingChanged = false;
+  if (Number.isFinite(smoothedHeadingDeg)) {
+    const delta = shortestAngleDelta(curBearing, smoothedHeadingDeg);
+    if (Math.abs(delta) >= 0.7) {
+      nextBearing = reducedMotion
+        ? smoothedHeadingDeg
+        : normalizeDeg(curBearing + delta * (Math.abs(delta) > 40 ? 0.3 : 0.22));
+      bearingChanged = true;
+    }
+  }
+
+  if (!posChanged && !bearingChanged) return;
+
+  try {
+    map.jumpTo({
+      center: smoothedFollowPos,
+      bearing: nextBearing,
+      offset: [0, getWalkForwardOffsetY()],
+    });
+  } catch {}
+
+  const remPos = haversineM(smoothedFollowPos, targetPos);
+  const remBearing = Number.isFinite(smoothedHeadingDeg)
+    ? Math.abs(shortestAngleDelta(nextBearing, smoothedHeadingDeg))
+    : 0;
+  if (!reducedMotion && (remPos > 1.2 || remBearing >= 0.7)) {
+    compassRafId = requestAnimationFrame(stepCompassCamera);
+  }
+}
+
+function scheduleCompassCameraSync({ force = false } = {}) {
+  if (!compassFollowMode || !mapLoaded || peakAnimStage || userZooming || !hasRealGps) return;
+  if (compassRafId !== null || typeof requestAnimationFrame !== 'function') return;
+  if (!force) {
+    const targetPos = lastRealGpsLngLat || myLngLat;
+    const posMoved = Array.isArray(smoothedFollowPos) && Array.isArray(targetPos)
+      ? haversineM(smoothedFollowPos, targetPos) > 1.5
+      : true;
+    const curBearing = typeof map.getBearing === 'function' ? normalizeDeg(Number(map.getBearing() || 0)) : 0;
+    const bearingMoved = Number.isFinite(smoothedHeadingDeg)
+      ? Math.abs(shortestAngleDelta(curBearing, smoothedHeadingDeg)) >= 1.3
+      : false;
+    if (!posMoved && !bearingMoved) return;
+  }
+  compassRafId = requestAnimationFrame(stepCompassCamera);
+}
+
+function setCompassFollowMode(enabled, { snapCamera = false, announce = false } = {}) {
+  const next = Boolean(enabled);
+  compassFollowMode = next;
+  if (!next) {
+    stopCompassRaf();
+    smoothedFollowPos = null;
+  } else {
+    compassCentered = true;
+    const livePos = lastRealGpsLngLat || myLngLat;
+    if (Array.isArray(livePos)) smoothedFollowPos = [livePos[0], livePos[1]];
+    requestCompassPermissionIfNeeded();
+  }
+  syncCompassBtnUI();
+
+  if (next && snapCamera && hasRealGps && mapLoaded) {
+    const livePos = lastRealGpsLngLat || myLngLat;
+    const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const targetBearing = Number.isFinite(smoothedHeadingDeg)
+      ? smoothedHeadingDeg
+      : activeWalk
+        ? computePathStartBearing(livePos, activeWalk.route, activeWalk.target)
+        : normalizeDeg(Number(map.getBearing?.() || 0));
+    try {
+      map.flyTo({
+        center: livePos,
+        zoom: Math.max(map.getZoom?.() || 16, 17),
+        pitch: reducedMotion ? 0 : 48,
+        bearing: targetBearing,
+        offset: [0, getWalkForwardOffsetY()],
+        duration: reducedMotion ? 300 : 700,
+        essential: true,
+      });
+    } catch {}
+  } else if (next) {
+    scheduleCompassCameraSync({ force: true });
+  }
+
+  if (announce) {
+    showToast(next ? 'Compass follow ON — map rotates with phone' : 'North-up map');
+  }
+}
+
+function feedHeadingSample(rawDeg, { fromGps = false } = {}) {
+  if (!Number.isFinite(rawDeg)) return;
+  const now = Date.now();
+  if (fromGps && now - lastMagnetometerTs < 2500) return; // Prefer live magnetometer over GPS course
+  if (!fromGps) lastMagnetometerTs = now;
+
+  const target = normalizeDeg(rawDeg);
+  if (!Number.isFinite(smoothedHeadingDeg)) {
+    smoothedHeadingDeg = target;
+  } else {
+    const delta = shortestAngleDelta(smoothedHeadingDeg, target);
+    if (Math.abs(delta) < 0.9) return; // Micro-jitter deadband
+    const alpha = Math.abs(delta) > 35 ? 0.34 : 0.18;
+    smoothedHeadingDeg = normalizeDeg(smoothedHeadingDeg + delta * alpha);
+  }
+
+  lastHeadingDeg = smoothedHeadingDeg;
+  applyHeadingCone();
+  updateTrailStartGuidance();
+  scheduleCompassCameraSync();
+}
+
 function applyHeadingCone() {
   if (!userHeadingConeEl) return;
   if (!Number.isFinite(lastHeadingDeg)) {
@@ -605,28 +793,28 @@ function applyHeadingCone() {
     return;
   }
   const mapBearing = typeof map.getBearing === 'function' ? Number(map.getBearing() || 0) : 0;
-  const rel = ((lastHeadingDeg - mapBearing) % 360 + 360) % 360;
+  const rel = normalizeDeg(lastHeadingDeg - mapBearing);
   userHeadingConeEl.style.transform = `rotate(${rel.toFixed(1)}deg)`;
   userHeadingConeEl.classList.add('active');
 }
 
 map.on('rotate', applyHeadingCone);
 
-// Optional compass heading via DeviceOrientation (graceful no-op if unsupported/denied)
+// Live compass heading via DeviceOrientation (iOS webkitCompassHeading + Android absolute + screen orientation)
 let compassListenerAttached = false;
 function onDeviceOrientationHeading(e) {
   let deg = null;
   if (Number.isFinite(e?.webkitCompassHeading)) {
-    deg = e.webkitCompassHeading;
+    deg = e.webkitCompassHeading + getScreenOrientationDeg();
+    hasAbsoluteCompass = true;
   } else if (e?.absolute === true && Number.isFinite(e?.alpha)) {
-    deg = (360 - e.alpha) % 360;
-  } else if (Number.isFinite(e?.alpha) && lastHeadingDeg === null) {
-    deg = (360 - e.alpha) % 360;
+    deg = 360 - e.alpha + getScreenOrientationDeg();
+    hasAbsoluteCompass = true;
+  } else if (!hasAbsoluteCompass && Number.isFinite(e?.alpha)) {
+    deg = 360 - e.alpha + getScreenOrientationDeg();
   }
   if (Number.isFinite(deg)) {
-    lastHeadingDeg = ((deg % 360) + 360) % 360;
-    applyHeadingCone();
-    updateTrailStartGuidance();
+    feedHeadingSample(deg, { fromGps: false });
   }
 }
 
@@ -1887,20 +2075,21 @@ function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {})
     peakAnimStage = 'return';
     const liveStart = lastRealGpsLngLat || startLngLat;
     const pathBearing = computePathStartBearing(liveStart, route, peak);
+    const targetBearing = Number.isFinite(smoothedHeadingDeg) ? smoothedHeadingDeg : pathBearing;
     placePeakMarker(peak);
     renderActiveWalkOnMap(activeWalk, liveStart);
     focusState = { type: 'self' };
     renderFindPeakButton();
     syncFocusVisuals();
 
-    const yOffset = Math.round(Math.min(92, Math.max(48, (window.innerHeight || 720) * 0.11)));
+    const yOffset = getWalkForwardOffsetY();
     const returnDurationMs = reducedMotion ? 450 : 1200;
     try {
       map.flyTo({
         center: liveStart,
         zoom: 17.2,
         pitch: startPitch,
-        bearing: pathBearing,
+        bearing: targetBearing,
         offset: [0, yOffset],
         duration: returnDurationMs,
         essential: true,
@@ -1912,6 +2101,7 @@ function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {})
       if (mySeq !== peakAnimSeq || !activeWalk) return;
       peakAnimStage = null;
       peakAnimActiveArgs = null;
+      setCompassFollowMode(true);
       renderFindPeakButton();
       syncFocusVisuals();
       showTrailStartBanner(pathBearing, peak, route);
@@ -2561,8 +2751,31 @@ async function activateFindPeakAndRoute() {
   }
 }
 
-map.on('dragstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true }); });
-map.on('zoomstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true }); });
+map.on('dragstart', (e) => {
+  if (e?.originalEvent) {
+    cancelPeakCameraSequence({ finalize: true });
+    compassCentered = false;
+    if (compassFollowMode) setCompassFollowMode(false);
+  }
+});
+map.on('rotatestart', (e) => {
+  if (e?.originalEvent && compassFollowMode) {
+    setCompassFollowMode(false);
+  }
+});
+map.on('zoomstart', (e) => {
+  if (e?.originalEvent) {
+    userZooming = true;
+    stopCompassRaf();
+    cancelPeakCameraSequence({ finalize: true });
+  }
+});
+map.on('zoomend', () => {
+  if (userZooming) {
+    userZooming = false;
+    if (compassFollowMode) scheduleCompassCameraSync({ force: true });
+  }
+});
 map.on('pitchstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true }); });
 
 findPeakBtn?.addEventListener('click', () => {
@@ -3086,11 +3299,9 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
     return false;
   }
 
-  // Update heading cone from GPS course when moving (works even without magnetometer!)
+  // Update heading cone & live follow from GPS course when moving (fallback when magnetometer unavailable)
   if (Number.isFinite(heading) && (!Number.isFinite(speed) || speed >= 0.7)) {
-    lastHeadingDeg = heading;
-    applyHeadingCone();
-    updateTrailStartGuidance();
+    feedHeadingSample(heading, { fromGps: true });
   }
 
   const firstFix = !hasRealGps;
@@ -3117,8 +3328,12 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
 
   if (fly || (firstFix && !initialSharedLoc && !initialGpsCentered)) {
     initialGpsCentered = true;
+    compassCentered = true;
     if (!mapLoaded) map.jumpTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0 });
-    else map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, speed: 1.8 });
+    else map.flyTo({ center: [lng, lat], zoom: 16, pitch: 0, bearing: 0, offset: [0, 0], speed: 1.8 });
+  } else if (compassFollowMode && mapLoaded && !peakAnimStage) {
+    // Unified rAF camera loop smoothly tracks both GPS position and live phone heading
+    scheduleCompassCameraSync({ force: true });
   }
 
   if (announce) showToast('Located!');
@@ -3217,9 +3432,44 @@ function locateUser({ fly = true, announce = false } = {}) {
 }
 
 document.getElementById('gps-locate-btn')?.addEventListener('click', () => {
+  requestCompassPermissionIfNeeded();
   focusSelf({ fly: false, announce: false });
-  showToast('Locating...');
-  locateUser({ fly: true, announce: true });
+  if (!hasRealGps) {
+    showToast('Locating...');
+    locateUser({ fly: true, announce: true });
+    return;
+  }
+  if (compassFollowMode) {
+    setCompassFollowMode(false, { announce: true });
+    compassCentered = true;
+    try {
+      map.flyTo({
+        center: lastRealGpsLngLat || myLngLat,
+        zoom: 16,
+        pitch: 0,
+        bearing: 0,
+        offset: [0, 0],
+        duration: 600,
+      });
+    } catch {}
+    return;
+  }
+  if (compassCentered || activeWalk) {
+    setCompassFollowMode(true, { snapCamera: true, announce: true });
+    return;
+  }
+  compassCentered = true;
+  try {
+    map.flyTo({
+      center: lastRealGpsLngLat || myLngLat,
+      zoom: Math.max(map.getZoom?.() || 16, 16),
+      pitch: 0,
+      bearing: 0,
+      offset: [0, 0],
+      duration: 650,
+    });
+  } catch {}
+  showToast('Centered — tap again for compass follow');
 });
 
 let tabBus = null;
