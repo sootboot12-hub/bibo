@@ -1919,6 +1919,115 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+/* Trail Start Alignment Banner ("LET'S START!" facing the trail) */
+.trail-start-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(max(12px, env(safe-area-inset-top)) + 50px);
+  width: min(356px, calc(100vw - 24px));
+  z-index: 34;
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 0 6px 0 var(--ink);
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%) translateY(-10px) scale(var(--toast-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--toast-open) var(--toast-ease),
+    opacity var(--toast-open) var(--toast-ease),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    visibility 0s linear var(--toast-close);
+}
+.trail-start-banner.is-open {
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--toast-open) var(--ease-bounce),
+    opacity var(--toast-open) var(--toast-ease),
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    visibility 0s linear 0s;
+}
+.trail-start-banner.is-closing {
+  transform: translateX(-50%) translateY(-8px) scale(var(--toast-scale));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--toast-close) var(--toast-ease),
+    opacity var(--toast-close) var(--toast-ease),
+    visibility 0s linear var(--toast-close);
+}
+.trail-start-banner.is-aligned {
+  background: var(--pine);
+  color: #fff;
+}
+.trail-start-banner.is-aligned .trail-start-cue,
+.trail-start-banner.is-aligned .trail-start-meta {
+  color: var(--paper);
+}
+.trail-start-visual {
+  width: 50px;
+  height: 50px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.trail-start-svg {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+.trail-start-arrow {
+  transform-origin: 28px 38px;
+  transition: transform 140ms var(--ease-smooth-out);
+}
+.trail-start-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.trail-start-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+.trail-start-cue {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.trail-start-meta {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trail-start-go {
+  flex-shrink: 0;
+  padding: 7px 10px;
+}
+
 /* Summit Claimed Celebration Modal */
 .summit-modal {
   position: fixed;
@@ -2372,6 +2481,8 @@ input:focus-visible {
   .peak-card,
   .summit-modal,
   .flare-banner,
+  .trail-start-banner,
+  .trail-start-arrow,
   .photo-lightbox,
   .point-action-bar,
   .toast,

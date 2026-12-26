@@ -613,23 +613,46 @@ function applyHeadingCone() {
 map.on('rotate', applyHeadingCone);
 
 // Optional compass heading via DeviceOrientation (graceful no-op if unsupported/denied)
+let compassListenerAttached = false;
+function onDeviceOrientationHeading(e) {
+  let deg = null;
+  if (Number.isFinite(e?.webkitCompassHeading)) {
+    deg = e.webkitCompassHeading;
+  } else if (e?.absolute === true && Number.isFinite(e?.alpha)) {
+    deg = (360 - e.alpha) % 360;
+  } else if (Number.isFinite(e?.alpha) && lastHeadingDeg === null) {
+    deg = (360 - e.alpha) % 360;
+  }
+  if (Number.isFinite(deg)) {
+    lastHeadingDeg = ((deg % 360) + 360) % 360;
+    applyHeadingCone();
+    updateTrailStartGuidance();
+  }
+}
+
+function attachCompassListeners() {
+  if (compassListenerAttached || typeof window === 'undefined') return;
+  compassListenerAttached = true;
+  window.addEventListener('deviceorientationabsolute', onDeviceOrientationHeading, true);
+  window.addEventListener('deviceorientation', onDeviceOrientationHeading, true);
+}
+
+function requestCompassPermissionIfNeeded() {
+  if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
+  if (compassListenerAttached) return;
+  if (typeof window.DeviceOrientationEvent?.requestPermission === 'function') {
+    window.DeviceOrientationEvent.requestPermission()
+      .then((res) => { if (res === 'granted') attachCompassListeners(); })
+      .catch(() => {});
+  } else {
+    attachCompassListeners();
+  }
+}
+
 function setupCompassHeading() {
   if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
-  const onOrient = (e) => {
-    let deg = null;
-    if (Number.isFinite(e?.webkitCompassHeading)) {
-      deg = e.webkitCompassHeading;
-    } else if (e?.absolute === true && Number.isFinite(e?.alpha)) {
-      deg = (360 - e.alpha) % 360;
-    }
-    if (Number.isFinite(deg)) {
-      lastHeadingDeg = deg;
-      applyHeadingCone();
-    }
-  };
   if (typeof window.DeviceOrientationEvent?.requestPermission !== 'function') {
-    window.addEventListener('deviceorientationabsolute', onOrient, true);
-    window.addEventListener('deviceorientation', onOrient, true);
+    attachCompassListeners();
   }
 }
 setupCompassHeading();
@@ -781,6 +804,7 @@ function closeOtherOverlays(except = '') {
   if (except !== 'summitModal' && summitCtrl?.isSummitModalOpen()) summitCtrl.closeSummitModal();
   if (except !== 'peakCard' && summitCtrl?.isPeakCardOpen()) summitCtrl.closePeakRegister();
   if (except !== 'passport' && summitCtrl?.isPassportOpen()) summitCtrl.closePassport();
+  if (except !== 'trailStart') hideTrailStartBanner();
 }
 
 const summitCtrl = createSummitController({
@@ -1731,35 +1755,171 @@ function fitMapToCoords(coords, { pitch = 0, bearing = 0, duration = 750 } = {})
   } catch {}
 }
 
+function computeBearingDeg(a, b) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const lat1 = toRad(a[1]);
+  const lat2 = toRad(b[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function computePathStartBearing(startLngLat, route, target) {
+  if (!Array.isArray(startLngLat) || !target) return 0;
+  const pts = [startLngLat];
+  if (Array.isArray(route?.coords) && route.coords.length >= 2) {
+    for (const pt of route.coords) pts.push(pt);
+  }
+  pts.push([target.lng, target.lat]);
+
+  let lookAhead = pts[pts.length - 1];
+  for (let i = 1; i < pts.length; i++) {
+    const pt = pts[i];
+    if (!Array.isArray(pt) || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+    const d = haversineM(startLngLat, pt);
+    if (d >= 25) {
+      lookAhead = pt;
+      break;
+    }
+    if (d >= 6) lookAhead = pt;
+  }
+  if (!Array.isArray(lookAhead) || haversineM(startLngLat, lookAhead) < 2) return 0;
+  return computeBearingDeg(startLngLat, lookAhead);
+}
+
+// Trail Start Banner ("LET'S START!" + live front-of-phone alignment toward the path)
+const trailStartBanner = document.getElementById('trail-start-banner');
+const trailStartTitle = document.getElementById('trail-start-title');
+const trailStartCue = document.getElementById('trail-start-cue');
+const trailStartMeta = document.getElementById('trail-start-meta');
+const trailStartArrow = document.getElementById('trail-start-arrow');
+const trailStartGoBtn = document.getElementById('btn-trail-start-go');
+let trailStartTargetBearing = null;
+let trailStartHideTimer = null;
+let trailStartAlignedNotified = false;
+
+function hideTrailStartBanner() {
+  clearTimeout(trailStartHideTimer);
+  trailStartHideTimer = null;
+  trailStartTargetBearing = null;
+  trailStartAlignedNotified = false;
+  if (!trailStartBanner) return;
+  trailStartBanner.classList.remove('is-aligned');
+  closeAnimatedSurface(trailStartBanner, { durVar: '--toast-close', fallbackMs: 250 });
+}
+
+function updateTrailStartGuidance() {
+  if (trailStartTargetBearing === null || !trailStartBanner?.classList.contains('is-open')) return;
+  if (!Number.isFinite(lastHeadingDeg)) return;
+  const diff = ((trailStartTargetBearing - lastHeadingDeg + 540) % 360) - 180;
+  const absDiff = Math.abs(diff);
+  if (trailStartArrow) {
+    // Visual cue: rotates phone slightly opposite to diff so turning phone aligns arrow straight up to the path
+    const clamped = Math.max(-75, Math.min(75, -diff));
+    trailStartArrow.style.transform = `rotate(${clamped.toFixed(1)}deg)`;
+  }
+  if (absDiff <= 22) {
+    trailStartBanner.classList.add('is-aligned');
+    if (trailStartTitle) trailStartTitle.textContent = "LET'S START! ✓";
+    if (trailStartCue) trailStartCue.textContent = 'Phone aligned with the path — walk straight ↑';
+    if (!trailStartAlignedNotified) {
+      trailStartAlignedNotified = true;
+      try { navigator.vibrate?.(25); } catch {}
+      clearTimeout(trailStartHideTimer);
+      trailStartHideTimer = setTimeout(hideTrailStartBanner, 2600);
+    }
+  } else {
+    trailStartBanner.classList.remove('is-aligned');
+    if (trailStartTitle) trailStartTitle.textContent = "LET'S START!";
+    if (trailStartCue) {
+      trailStartCue.textContent =
+        diff > 0
+          ? 'Point front of phone right ↻ toward the path'
+          : 'Point front of phone left ↺ toward the path';
+    }
+  }
+}
+
+function showTrailStartBanner(pathBearing, peak, route) {
+  if (!trailStartBanner) return;
+  clearTimeout(trailStartHideTimer);
+  trailStartTargetBearing = pathBearing;
+  trailStartAlignedNotified = false;
+  trailStartBanner.classList.remove('is-aligned');
+  if (trailStartArrow) trailStartArrow.style.transform = 'rotate(0deg)';
+  if (trailStartTitle) trailStartTitle.textContent = "LET'S START!";
+  if (trailStartCue) trailStartCue.textContent = 'Point front of phone toward the path ↑';
+  if (trailStartMeta && peak) {
+    const parts = [peak.name || 'Area Peak'];
+    const ele = formatElevationM(peak.ele);
+    if (ele) parts.push(ele);
+    if (Number.isFinite(route?.distanceM)) parts.push(formatPeakDistance(route.distanceM));
+    if (Number.isFinite(route?.durationS) && route.durationS > 0) {
+      parts.push(`~${Math.max(1, Math.round(route.durationS / 60))} min`);
+    }
+    trailStartMeta.textContent = parts.join(' · ');
+  }
+  openAnimatedSurface(trailStartBanner);
+  updateTrailStartGuidance();
+  try { navigator.vibrate?.(35); } catch {}
+  trailStartHideTimer = setTimeout(hideTrailStartBanner, 9500);
+}
+
+trailStartGoBtn?.addEventListener('click', () => {
+  requestCompassPermissionIfNeeded();
+  hideTrailStartBanner();
+});
+
 function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {}) {
   cancelPeakCameraSequence({ finalize: false });
+  hideTrailStartBanner();
   const mySeq = ++peakAnimSeq;
   peakAnimActiveArgs = { startLngLat, peak, route };
 
   const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const canAnimate = typeof requestAnimationFrame === 'function' && typeof map.jumpTo === 'function';
   const glidePitch = reducedMotion ? 0 : 30;
+  const startPitch = reducedMotion ? 0 : 48;
 
-  const finishOverview = () => {
+  const returnToUserFacingPath = () => {
     if (mySeq !== peakAnimSeq || !activeWalk) return;
-    peakAnimStage = 'overview';
+    peakAnimStage = 'return';
+    const liveStart = lastRealGpsLngLat || startLngLat;
+    const pathBearing = computePathStartBearing(liveStart, route, peak);
     placePeakMarker(peak);
-    focusPeakSummit(peak, { fly: false });
-    renderActiveWalkOnMap(activeWalk, lastRealGpsLngLat || startLngLat);
-    fitMapToCoords([startLngLat, ...(route?.coords || []), [peak.lng, peak.lat]], {
-      pitch: 0,
-      bearing: 0,
-      duration: 1000,
-    });
-    peakAnimStage = null;
-    peakAnimActiveArgs = null;
+    renderActiveWalkOnMap(activeWalk, liveStart);
+    focusState = { type: 'self' };
     renderFindPeakButton();
     syncFocusVisuals();
-    if (toastMsg) showToast(toastMsg);
+
+    const yOffset = Math.round(Math.min(92, Math.max(48, (window.innerHeight || 720) * 0.11)));
+    const returnDurationMs = reducedMotion ? 450 : 1200;
+    try {
+      map.flyTo({
+        center: liveStart,
+        zoom: 17.2,
+        pitch: startPitch,
+        bearing: pathBearing,
+        offset: [0, yOffset],
+        duration: returnDurationMs,
+        essential: true,
+      });
+    } catch {}
+
+    peakAnimTimer = setTimeout(() => {
+      peakAnimTimer = null;
+      if (mySeq !== peakAnimSeq || !activeWalk) return;
+      peakAnimStage = null;
+      peakAnimActiveArgs = null;
+      renderFindPeakButton();
+      syncFocusVisuals();
+      showTrailStartBanner(pathBearing, peak, route);
+    }, returnDurationMs + 80);
   };
 
   if (!canAnimate) {
-    finishOverview();
+    returnToUserFacingPath();
     return;
   }
 
@@ -1821,8 +1981,8 @@ function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {})
       focusPeakSummit(peak, { fly: false });
       peakAnimTimer = setTimeout(() => {
         peakAnimTimer = null;
-        finishOverview();
-      }, 450);
+        returnToUserFacingPath();
+      }, 550);
     };
 
     peakAnimRaf = requestAnimationFrame(step);
@@ -1831,6 +1991,7 @@ function runPeakCameraSequence(startLngLat, peak, route, { toastMsg = '' } = {})
 
 function clearPeakRoute() {
   cancelPeakCameraSequence({ finalize: false });
+  hideTrailStartBanner();
   routeSeq += 1;
   activeWalk = null;
   if (peakMarker) {
@@ -1862,8 +2023,14 @@ function renderFindPeakButton() {
   findPeakBtn.dataset.busy = findPeakBusy ? '1' : '0';
   if (clearPeakRouteBtn) clearPeakRouteBtn.classList.toggle('hidden', !walkActive);
 
-  if (peakAnimStage === 'user' || peakAnimStage === 'follow') {
-    setShimmerText(findPeakTitle, peakAnimStage === 'user' ? 'YOUR SPOT...' : 'FOLLOWING TRAIL...', true);
+  if (peakAnimStage === 'user' || peakAnimStage === 'follow' || peakAnimStage === 'return') {
+    const stageText =
+      peakAnimStage === 'user'
+        ? 'YOUR SPOT...'
+        : peakAnimStage === 'return'
+          ? 'ALIGNING TRAIL...'
+          : 'FOLLOWING TRAIL...';
+    setShimmerText(findPeakTitle, stageText, true);
     if (findPeakSub && shownPeak) {
       findPeakSub.textContent = `${shownPeak.name || 'Area Peak'} · ${formatElevationM(shownPeak.ele)}`;
     }
@@ -1968,6 +2135,9 @@ async function refreshAreaHighestPeak(lng, lat, { force = false } = {}) {
       if (stepM >= 5 && stepM <= 140) {
         activeWalk.trackedDistM = (activeWalk.trackedDistM || 0) + stepM;
         activeWalk.lastTrackLngLat = [lng, lat];
+        if (activeWalk.trackedDistM >= 25 && trailStartTargetBearing !== null) {
+          hideTrailStartBanner();
+        }
       } else if (stepM > 140) {
         activeWalk.lastTrackLngLat = [lng, lat];
       }
@@ -2395,7 +2565,10 @@ map.on('dragstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ fi
 map.on('zoomstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true }); });
 map.on('pitchstart', (e) => { if (e?.originalEvent) cancelPeakCameraSequence({ finalize: true }); });
 
-findPeakBtn?.addEventListener('click', () => activateFindPeakAndRoute());
+findPeakBtn?.addEventListener('click', () => {
+  requestCompassPermissionIfNeeded();
+  activateFindPeakAndRoute();
+});
 clearPeakRouteBtn?.addEventListener('click', () => {
   clearPeakRoute();
   showToast('Route cleared');
@@ -2861,6 +3034,7 @@ document.addEventListener('keydown', (e) => {
   else if (summitCtrl.isSummitModalOpen()) summitCtrl.closeSummitModal();
   else if (summitCtrl.isPeakCardOpen()) summitCtrl.closePeakRegister();
   else if (summitCtrl.isPassportOpen()) summitCtrl.closePassport();
+  else if (trailStartTargetBearing !== null) hideTrailStartBanner();
   else if (searchOpen) closeSearchPanel();
   else if (shareCardOpen) { closeShareCard(); updatePointActionBar(); }
   else if (socialCtrl.isPanelOpen()) socialCtrl.closePanel();
@@ -2916,6 +3090,7 @@ function applyGpsPosition(pos, { fly = false, announce = false, fromWatch = fals
   if (Number.isFinite(heading) && (!Number.isFinite(speed) || speed >= 0.7)) {
     lastHeadingDeg = heading;
     applyHeadingCone();
+    updateTrailStartGuidance();
   }
 
   const firstFix = !hasRealGps;
